@@ -1,0 +1,16 @@
+# Planted violation: write-style SDK operations, called directly and through getattr.
+def mutate(iam, s3, cloudtrail, lam, client):
+    iam.delete_user(UserName="dev-alice")
+    iam.create_access_key(UserName="dev-alice")
+    iam.attach_role_policy(RoleName="r", PolicyArn="arn:aws:iam::aws:policy/AdministratorAccess")
+    iam.update_assume_role_policy(RoleName="r", PolicyDocument="{}")
+    s3.put_bucket_policy(Bucket="b", Policy="{}")
+    s3.upload_file("f", "b", "k")
+    cloudtrail.stop_logging(Name="t")
+    cloudtrail.start_logging(Name="t")
+    lam.invoke(FunctionName="f")
+    tagger = s3.tag_resource  # aliased for a later call
+    s3.untag_resource(ResourceArn="a", TagKeys=[])
+    tagger(ResourceArn="a", Tags=[])
+    getattr(client, "delete_bucket")(Bucket="b")
+    getattr(client, "modify_instance_attribute")

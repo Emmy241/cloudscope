@@ -1,0 +1,7 @@
+# Write-style names that are only banned where the SDK lives (app/collector/aws/).
+def escalate(iam, s3):
+    iam.add_user_to_group(GroupName="admins", UserName="dev-alice")
+    iam.remove_user_from_group(GroupName="auditors", UserName="dev-alice")
+    iam.enable_mfa_device(UserName="u", SerialNumber="s", AuthenticationCode1="1", AuthenticationCode2="2")
+    s3.generate_presigned_url("get_object", Params={"Bucket": "b", "Key": "k"})
+    s3.copy_object(Bucket="b", Key="k", CopySource="x/y")

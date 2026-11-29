@@ -1,0 +1,10 @@
+# Read-only collection and ordinary Python: no violations.
+def collect(iam, s3, app, parser, paginator):
+    details = iam.get_account_authorization_details()
+    keys = iam.list_access_keys(UserName="dev-alice")
+    s3.get_bucket_policy_status(Bucket="b")
+    pages = paginator.paginate(MaxItems=100)
+    app.add_middleware(object)
+    parser.add_argument("--x")
+    getattr(iam, "get_account_password_policy")()
+    return details, keys, pages

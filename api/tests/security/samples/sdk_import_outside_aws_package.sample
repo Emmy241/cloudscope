@@ -1,0 +1,4 @@
+# Planted violation: the AWS SDK imported outside app/collector/aws/.
+import boto3
+from botocore.session import Session
+import botocore.config as config

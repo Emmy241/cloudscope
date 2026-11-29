@@ -1,0 +1,1 @@
+Before coding, read README.md, docs/shared-engineering.md, docs/ui-ux-guide.md, docs/12-week-roadmap.md and the selected project's SPEC.md and CLAUDE_CODE_PROMPT.md. Implement in milestones. Security correctness and acceptance tests take priority over feature quantity.

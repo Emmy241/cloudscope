@@ -1,0 +1,210 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Least privilege: nothing here writes to the repository or needs secrets. CI never has AWS
+# credentials and never touches a cloud account: fixture mode is the only mode exercised.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Third-party actions are pinned to full commit SHAs and tool images to digests (the tag is
+# kept in a comment for readability); Dependabot proposes updates (.github/dependabot.yml).
+env:
+  UV_VERSION: "0.13.10"
+  PNPM_VERSION: "9.15.4"
+  SCHEMATHESIS_VERSION: "4.34.4"
+  IMG_GITLEAKS: zricethezav/gitleaks:v8.21.2@sha256:0e99e8821643ea5b235718642b93bb32486af9c8162c8b8731f7cbdc951a7f46
+  IMG_OSV: ghcr.io/google/osv-scanner:v1.9.1@sha256:36dea1baa2b34df3ee911d712e6a774eff04cc8b25789e0e6837d40759afaeab
+  IMG_TRIVY: aquasec/trivy:0.57.1@sha256:5c59e08f980b5d4d503329773480fcea2c9bdad7e381d846fbf9f2ecb8050f6b
+
+jobs:
+  api:
+    runs-on: ubuntu-24.04
+    defaults: { run: { working-directory: api } }
+    services:
+      postgres:
+        image: postgres:17.2-alpine@sha256:7e5df973a74872482e320dcbdeb055e178d6f42de0558b083892c50cda833c96
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: cloudscope_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci -d cloudscope_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      CI: "true"
+      TEST_DATABASE_URL: postgresql+psycopg://ci:ci-only-password@127.0.0.1:5432/cloudscope_test
+      # No AWS credentials exist in CI; the SDK must never try instance metadata either.
+      AWS_EC2_METADATA_DISABLED: "true"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+        with: { version: "${{ env.UV_VERSION }}" }
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy app tests
+      - run: uv run pytest
+
+  web:
+    runs-on: ubuntu-24.04
+    defaults: { run: { working-directory: web } }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with: { version: "${{ env.PNPM_VERSION }}" }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: web/.nvmrc
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+  secrets:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: Gitleaks (full history)
+        run: docker run --rm -v "$PWD:/repo" "$IMG_GITLEAKS" git /repo --redact --verbose --exit-code 1
+
+  sast:
+    runs-on: ubuntu-24.04
+    container: semgrep/semgrep:1.99.0@sha256:ae27024c16f7848cdbfd49c24ed0b78b13f13b85fcd7b87c679aaa8b0c0dce98
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - name: Read-only rules prove themselves on planted violations
+        run: semgrep --test --metrics=off --config .semgrep/readonly.yml .semgrep/readonly.py
+      - name: Semgrep (registry rules + CloudScope read-only rules, blocking)
+        run: >-
+          semgrep scan --error --metrics=off
+          --config p/python --config p/typescript --config p/react
+          --config p/dockerfile --config p/secrets
+          --config .semgrep/readonly.yml --exclude .semgrep
+
+  dependencies:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - name: OSV-Scanner (uv.lock, pnpm-lock.yaml)
+        run: docker run --rm -v "$PWD:/src" "$IMG_OSV" --recursive /src
+
+  containers:
+    runs-on: ubuntu-24.04
+    needs: [api, web]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - name: Generate throwaway .env (clean-clone path)
+        run: |
+          cp .env.example .env
+          gen() { python3 -c "import secrets; print(secrets.token_urlsafe($1))"; }
+          sed -i \
+            -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(gen 24)|" \
+            -e "s|^CLOUDSCOPE_SECRET_KEY=.*|CLOUDSCOPE_SECRET_KEY=$(gen 48)|" \
+            -e "s|^CLOUDSCOPE_APP_DB_PASSWORD=.*|CLOUDSCOPE_APP_DB_PASSWORD=$(gen 24)|" .env
+      - run: docker compose build
+      - run: docker compose up -d
+      - name: Wait for readiness through the web proxy
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/api/readyz; then exit 0; fi
+            sleep 2
+          done
+          docker compose ps; docker compose logs --no-color; exit 1
+      - name: Offline by default - the API has no internet egress (ADR-003 L6)
+        run: |
+          # TCP connect probes. The positive control proves the probe itself works, so a
+          # "blocked" result below cannot come from a broken probe.
+          probe() { docker compose exec -T api python -c \
+            "import socket; socket.create_connection(('$1', $2), timeout=4).close()"; }
+          probe db 5432 || { echo "control probe to db:5432 failed; the check is broken"; exit 1; }
+          for target in "sts.amazonaws.com 443" "iam.amazonaws.com 443" "s3.amazonaws.com 443" \
+                        "example.com 443" "1.1.1.1 443" "169.254.169.254 80"; do
+            if probe $target 2>/dev/null; then
+              echo "api reached $target: fixture mode must be offline"; exit 1
+            fi
+          done
+          docker compose exec -T api python -c "import os; assert os.environ['AWS_EC2_METADATA_DISABLED'] == 'true'"
+          echo "api cannot reach AWS, the internet or instance metadata"
+      - name: AWS mode is disabled and the deployment is read-only
+        run: |
+          body=$(curl -fsS http://127.0.0.1:8080/api/capabilities)
+          echo "$body"
+          test "$body" = '{"read_only":true,"default_mode":"fixture","aws_mode":"disabled"}'
+      - name: Least privilege - the API's DB role cannot change the schema
+        run: |
+          docker compose exec -T api python -c "
+          import os, sys
+          from sqlalchemy import create_engine, text
+          e = create_engine(os.environ['CLOUDSCOPE_DATABASE_URL'])
+          for stmt in ('CREATE TABLE attacker (id int)', 'DROP TABLE alembic_version',
+                       'UPDATE alembic_version SET version_num = 0'):
+              try:
+                  with e.begin() as c:
+                      c.execute(text(stmt))
+              except Exception:
+                  continue
+              sys.exit(f'allowed: {stmt}')
+          print('runtime role refused all schema changes')"
+      - name: No secrets in container logs
+        run: |
+          logs=$(docker compose logs --no-color)
+          for key in POSTGRES_PASSWORD CLOUDSCOPE_SECRET_KEY CLOUDSCOPE_APP_DB_PASSWORD; do
+            value=$(grep "^$key=" .env | cut -d= -f2-)
+            if grep -qF -- "$value" <<<"$logs"; then echo "$key leaked into logs"; exit 1; fi
+          done
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with: { version: "${{ env.PNPM_VERSION }}" }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: web/.nvmrc
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Playwright smoke (real stack via nginx)
+        working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+          pnpm e2e
+      - name: Service logs on failure (structured and redacted; checked for secrets above)
+        if: failure()
+        run: docker compose logs --no-color --tail=150 api
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-traces
+          path: web/test-results
+          retention-days: 7
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+        with: { version: "${{ env.UV_VERSION }}" }
+      - name: Schemathesis - fuzz CloudScope's own API for server errors
+        run: |
+          uvx --from "schemathesis==${SCHEMATHESIS_VERSION}" schemathesis run \
+            http://127.0.0.1:8080/api/openapi.json --url http://127.0.0.1:8080 \
+            -c not_a_server_error -n 25 --generation-deterministic --request-timeout 10
+      - name: Trivy image scan (HIGH/CRITICAL, fixable)
+        run: |
+          for image in cloudscope-api:local cloudscope-web:local; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$IMG_TRIVY" \
+              image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "$image"
+          done
+      - if: always()
+        run: docker compose down -v

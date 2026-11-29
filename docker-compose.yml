@@ -1,0 +1,88 @@
+name: cloudscope
+
+# Offline by default (PLAN §1.1, ADR-003 layer L6):
+#   app  - web <-> api <-> db; internal: true, so api, db and migrate have NO internet egress.
+#   edge - web only, so that it can publish its port on localhost.
+# AWS mode needs the explicit override docker-compose.aws.yml (M3), which adds an egress
+# network for the api. Fixture mode and CI never reach a cloud account.
+
+x-hardening: &hardening
+  read_only: true
+  tmpfs: [/tmp]
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
+# Two database identities (docs/adr/004-least-privilege-db-role.md):
+#   migrate - the owner: runs migrations, then (re)provisions the runtime role and its grants
+#   api     - the runtime role: no DDL, owns nothing
+x-owner-env: &owner-env
+  env_file: .env
+  environment:
+    CLOUDSCOPE_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    AWS_EC2_METADATA_DISABLED: "true"
+
+x-runtime-env: &runtime-env
+  env_file: .env
+  environment:
+    CLOUDSCOPE_DATABASE_URL: postgresql+psycopg://${CLOUDSCOPE_APP_DB_USER:-cloudscope_app}:${CLOUDSCOPE_APP_DB_PASSWORD:?set CLOUDSCOPE_APP_DB_PASSWORD in .env}@db:5432/${POSTGRES_DB}
+    # The runtime container never needs the owner's credentials.
+    POSTGRES_PASSWORD: ""
+    # The AWS SDK must never fall back to instance metadata credentials.
+    AWS_EC2_METADATA_DISABLED: "true"
+
+services:
+  db:
+    image: postgres:17.2-alpine@sha256:7e5df973a74872482e320dcbdeb055e178d6f42de0558b083892c50cda833c96
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    networks: [app]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  migrate:
+    # Same image as `api` (built once by the api service).
+    image: cloudscope-api:local
+    pull_policy: never
+    command: ["sh", "-c", "alembic upgrade head && python -m app.cli provision-app-role"]
+    <<: [*owner-env, *hardening]
+    depends_on:
+      db: { condition: service_healthy }
+    networks: [app]
+    restart: "no"
+
+  api:
+    build: ./api
+    image: cloudscope-api:local
+    <<: [*runtime-env, *hardening]
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    networks: [app]
+    restart: unless-stopped
+
+  web:
+    build: ./web
+    image: cloudscope-web:local
+    <<: *hardening
+    depends_on:
+      api: { condition: service_healthy }
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:8080"
+    networks: [app, edge]
+    restart: unless-stopped
+
+networks:
+  app:
+    internal: true
+  edge: {}
+
+volumes:
+  db-data: {}

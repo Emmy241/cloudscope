@@ -1,0 +1,4 @@
+# Planted violation: resource objects expose write methods such as .delete().
+import boto3
+
+bucket = boto3.resource("s3").Bucket("customer-exports")

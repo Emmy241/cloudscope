@@ -1,0 +1,58 @@
+# CloudScope read-only guard (ADR-003, layer L4), enforced in the CI `sast` job.
+# Mirrors api/tests/security/readonly_guard.py; .semgrep/readonly.py holds the annotated
+# self-tests (`semgrep --test .semgrep/`), so a rule that stops matching fails the build.
+rules:
+  - id: cloudscope-sdk-import-outside-aws-package
+    languages: [python]
+    severity: ERROR
+    message: >-
+      The AWS SDK may only be imported in api/app/collector/aws/, where every client is
+      created by the read-only factory (operation allowlist enforced before signing).
+    pattern-regex: '(?m)^\s*(?:import|from)\s+(?:boto3|botocore)\b'
+    paths:
+      exclude:
+        - "api/app/collector/aws/"
+
+  - id: cloudscope-aws-write-call
+    languages: [python]
+    severity: ERROR
+    message: >-
+      `$METHOD` looks like an AWS write operation. CloudScope is read-only by construction;
+      rename non-AWS helpers rather than allowlisting a write-style name.
+    patterns:
+      - pattern: $OBJ.$METHOD
+      # SQLAlchemy's own module functions (create_engine) are database plumbing, not AWS.
+      # Semgrep resolves `from sqlalchemy import create_engine` to this form.
+      - pattern-not: sqlalchemy.$METHOD
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: '^(put_|create_|delete_|update_|attach_|detach_|tag_|untag_|set_|modify_|upload_|start_|stop_)|^invoke(_async)?$'
+    paths:
+      exclude:
+        - "api/tests/"
+        - "api/migrations/"
+
+  - id: cloudscope-aws-write-call-getattr
+    languages: [python]
+    severity: ERROR
+    message: Dynamic access to a write-style operation (`getattr`) is not allowed.
+    patterns:
+      - pattern: getattr($OBJ, "$NAME", ...)
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: '^(put_|create_|delete_|update_|attach_|detach_|tag_|untag_|set_|modify_|upload_|start_|stop_)|^invoke(_async)?$'
+    paths:
+      exclude:
+        - "api/tests/"
+
+  - id: cloudscope-no-endpoint-override
+    languages: [python]
+    severity: ERROR
+    message: endpoint_url= could point collection at an arbitrary host (SSRF, T13).
+    pattern: $F(..., endpoint_url=$V, ...)
+
+  - id: cloudscope-no-boto3-resource
+    languages: [python]
+    severity: ERROR
+    message: boto3 resource objects expose write methods (`.delete()`); use clients only.
+    pattern: boto3.resource(...)
