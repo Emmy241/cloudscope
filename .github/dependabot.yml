@@ -13,7 +13,7 @@ updates:
     directory: /web
     schedule: { interval: weekly }
   - package-ecosystem: docker
-    directories: [/api, /web]
+    directories: [/api, /web, /db]
     schedule: { interval: weekly }
   - package-ecosystem: docker-compose
     directory: /

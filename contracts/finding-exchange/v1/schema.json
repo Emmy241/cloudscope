@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:portfolio:finding-exchange:1",
+  "title": "Finding Exchange Format v1",
+  "description": "Tool-neutral findings handed from a security tool (APIShield, AgentGuard, CloudScope) to ControlRoom. Minor versions add optional fields only; a new major version is a breaking change. Every string is untrusted display text: consumers escape it and never fetch or link URLs found in it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "format_version", "source", "coverage", "findings", "limitations"],
+  "properties": {
+    "format": { "const": "finding-exchange" },
+    "format_version": { "type": "string", "pattern": "^1\\.[0-9]{1,3}$" },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool", "tool_version", "run_id", "generated_at", "scope", "is_demo"],
+      "properties": {
+        "tool": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
+        "tool_version": { "$ref": "#/$defs/short" },
+        "run_id": { "$ref": "#/$defs/short" },
+        "generated_at": { "type": "string", "format": "date-time", "maxLength": 40 },
+        "scope": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["label"],
+          "properties": {
+            "label": { "$ref": "#/$defs/title" },
+            "details": {
+              "type": "object",
+              "maxProperties": 20,
+              "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,47}$" },
+              "additionalProperties": {
+                "anyOf": [
+                  { "$ref": "#/$defs/short" },
+                  { "type": "integer" },
+                  { "type": "boolean" },
+                  { "type": "null" }
+                ]
+              }
+            }
+          }
+        },
+        "is_demo": { "type": "boolean" }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tests_total", "by_outcome"],
+      "properties": {
+        "tests_total": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "by_outcome": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "finding": { "type": "integer", "minimum": 0 },
+            "passed": { "type": "integer", "minimum": 0 },
+            "skipped": { "type": "integer", "minimum": 0 },
+            "error": { "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "maxItems": 2000,
+      "items": { "$ref": "#/$defs/finding" }
+    },
+    "limitations": {
+      "type": "array",
+      "maxItems": 50,
+      "items": { "$ref": "#/$defs/text" }
+    }
+  },
+  "$defs": {
+    "short": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[^\\u0000-\\u001f]*$" },
+    "title": { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[^\\u0000-\\u001f<>]*$" },
+    "text": { "type": "string", "maxLength": 4000, "pattern": "^[^\\u0000]*$" },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "rule_id",
+        "rule_version",
+        "title",
+        "severity",
+        "confidence",
+        "status",
+        "asset_hint",
+        "observed",
+        "inference",
+        "impact",
+        "remediation",
+        "verification"
+      ],
+      "properties": {
+        "key": { "$ref": "#/$defs/short" },
+        "rule_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$" },
+        "rule_version": { "type": "string", "pattern": "^[0-9]{1,4}(\\.[0-9]{1,4}){0,2}$" },
+        "title": { "$ref": "#/$defs/title" },
+        "severity": { "enum": ["info", "low", "medium", "high", "critical"] },
+        "confidence": { "enum": ["low", "medium", "high"] },
+        "status": { "enum": ["open", "resolved", "not_retested"] },
+        "asset_hint": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "identifier"],
+          "properties": {
+            "type": {
+              "enum": ["api_operation", "agent", "tool", "iam_principal", "cloud_resource", "other"]
+            },
+            "identifier": { "$ref": "#/$defs/short" },
+            "display": { "$ref": "#/$defs/title" }
+          }
+        },
+        "observed": { "$ref": "#/$defs/text" },
+        "inference": { "$ref": "#/$defs/text" },
+        "impact": { "$ref": "#/$defs/text" },
+        "remediation": { "$ref": "#/$defs/text" },
+        "verification": { "$ref": "#/$defs/text" },
+        "framework_hints": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,32}:[A-Za-z0-9.()-]{1,32}$" }
+        }
+      }
+    }
+  }
+}

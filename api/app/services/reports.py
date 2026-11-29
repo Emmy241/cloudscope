@@ -337,7 +337,7 @@ def to_markdown(report: dict[str, Any]) -> str:
 def _comparison_md(c: dict[str, Any]) -> list[str]:
     counts = c["counts"]
     lines = [
-        f"## Comparison with run {c['base']['number']}",
+        f"## Comparison with run {c['base']['number']} ({md(c['base'].get('source'))})",
         "",
     ]
     lines += [f"- Warning: {md(w)}" for w in c["warnings"]]

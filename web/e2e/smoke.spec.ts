@@ -223,36 +223,83 @@ test("s3 attack path: step list with provenance, then the graph view under the C
   expect(cspErrors).toEqual([]);
 });
 
-test("compare s1 with s6 in Reports and download the Markdown report", async ({ page }) => {
-  await signIn(page);
-  await analyse(page, "s6-remediated", `r6-${Date.now().toString(36)}`);
+async function shot(page: import("@playwright/test").Page, name: string) {
+  // Documentation screenshots (docs/screenshots/), taken only when asked for.
+  const dir = process.env.E2E_SCREENSHOTS;
+  if (dir) await page.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
+}
+
+async function waitFor(page: import("@playwright/test").Page, text: string) {
   await expect(async () => {
     await page.reload();
-    await expect(page.getByText("Completed").first()).toBeVisible({ timeout: 1_000 });
+    await expect(page.getByText(text).first()).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 30_000 });
+}
+
+test("full journey: account, preflight, run, finding, attack path, compare, export", async ({
+  page,
+}) => {
+  await signIn(page);
+  const s1 = `j1-${Date.now().toString(36)}`;
+  await analyse(page, "s1-passrole-escalation", s1);
+  await waitFor(page, "Completed");
+  await shot(page, "run-detail");
+
+  // Finding detail: observed evidence apart from inference.
+  await page.getByRole("link", { name: /View findings of run/ }).click();
+  await expect(page.getByRole("table", { name: "2 findings" })).toBeVisible();
+  await shot(page, "findings");
+  await page.getByRole("link", { name: /dev-alice can escalate to ops-automation/ }).click();
+  await expect(page.getByRole("region", { name: "Observed evidence" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Inference and assumptions" })).toBeVisible();
+  await shot(page, "finding-detail");
+
+  // Attack path for the same run, with the graph view.
+  await page.getByRole("link", { name: "Attack Paths", exact: true }).click();
+  await page
+    .getByRole("button", { name: "dev-alice → Account administrator (111122223333)" })
+    .click();
+  const steps = page.getByRole("list", { name: "Steps" });
+  await expect(steps.getByText("Inferred by CS-IAM-002")).toBeVisible();
+  await page.getByRole("button", { name: "Show graph view" }).click();
+  await expect(page.getByRole("figure").getByText(/CAN_PASS_ROLE_TO · inferred/)).toBeVisible();
+  await shot(page, "attack-path");
+
+  // Re-analyse the remediated account, then compare it with the s1 run.
+  await analyse(page, "s6-remediated", `j6-${Date.now().toString(36)}`);
+  await waitFor(page, "Completed");
   await page.getByRole("link", { name: "Reports", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Reports", level: 1 })).toBeVisible();
-  // The newest run (s6) is selected; compare with an earlier s1 run of the same account.
   const base = page.getByLabel(/Compare with/);
   const s1Value = await base
-    .locator("option", { hasText: /^#\d+ s1-/ })
-    .first()
+    .locator("option", { hasText: new RegExp(`^#\\d+ ${s1} `) })
     .getAttribute("value");
-  expect(s1Value).toBeTruthy();
   await base.selectOption(s1Value ?? "");
   const comparison = page.getByRole("region", { name: /compared with run/ });
   const resolved = comparison.getByRole("region", { name: /^Resolved/ });
   await expect(resolved.getByText(/dev-alice can escalate to ops-automation/)).toBeVisible();
-  await expect(comparison.getByText(/Different data sources/)).toBeVisible();
+  await expect(comparison.getByText(/Resolved: dev-alice → CAN_PASS_ROLE_TO/)).toBeVisible();
+  await shot(page, "comparison");
 
-  const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("link", { name: "Download report.md" }).click();
-  const download = await downloadPromise;
-  expect(download.suggestedFilename()).toMatch(/^cloudscope-run-\d+-report\.md$/);
-  const path = await download.path();
+  // Export: Markdown report and the finding-exchange v1 document.
   const fs = await import("node:fs/promises");
-  const text = await fs.readFile(path, "utf8");
-  expect(text).toContain("SYNTHETIC DATA: not a real AWS account");
-  expect(text).toContain("## Limitations");
-  expect(text).toMatch(/## Comparison with run \d+/);
+  const mdDownload = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Download report.md" }).click();
+  const md = await fs.readFile(await (await mdDownload).path(), "utf8");
+  expect(md).toContain("SYNTHETIC DATA: not a real AWS account");
+  expect(md).toContain("## Limitations");
+  expect(md).toMatch(/## Comparison with run \d+/);
+  const fxDownload = page.waitForEvent("download");
+  await page.getByRole("link", { name: /Download findings \(finding-exchange v1\)/ }).click();
+  const exchange = await fxDownload;
+  expect(exchange.suggestedFilename()).toMatch(/^cloudscope-run-\d+-findings\.json$/);
+  const doc = JSON.parse(await fs.readFile(await exchange.path(), "utf8")) as {
+    format: string;
+    source: { is_demo: boolean };
+    findings: { rule_id: string; status: string }[];
+  };
+  expect(doc.format).toBe("finding-exchange");
+  expect(doc.source.is_demo).toBe(true);
+  expect(doc.findings).toContainEqual(
+    expect.objectContaining({ rule_id: "CS-IAM-002", status: "resolved" }),
+  );
 });

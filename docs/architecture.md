@@ -122,6 +122,16 @@ InventoryView + rule results -> build_graph -> nodes + observed/inferred edges
   * `GET /runs/{id}/report?format=json|md&compare_to=`. This returns an attachment with `Content-Security-Policy: default-src 'none'; sandbox`, `nosniff` and `no-store`, and writes a `report.exported` audit row.
 * **UI.** `/reports` offers run and base selection, download links and the comparison view. The Overview shows the latest run's tiles, each linking to its records.
 
+## Exchange format (M7)
+
+`GET /runs/{id}/report?format=finding-exchange-v1[&compare_to=]` exports the run's findings in ControlRoom's `finding-exchange v1` format. The schema is vendored unchanged at `contracts/finding-exchange/v1/`, and its digest is pinned in `test_finding_export.py`.
+
+* Stored findings are `open`.
+* With a comparison, base findings classed `resolved` become `resolved`, and those classed `not_reassessed` become `not_retested`.
+* Observed facts and inferences stay in separate fields.
+
+The route, audit row and download headers are the same as for the other report formats.
+
 ## Probes
 
 | Route | Purpose |

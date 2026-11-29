@@ -241,7 +241,7 @@ jobs:
           fi
       - name: Trivy image scan (HIGH/CRITICAL, fixable)
         run: |
-          for image in cloudscope-api:local cloudscope-web:local; do
+          for image in cloudscope-api:local cloudscope-web:local cloudscope-db:local; do
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$IMG_TRIVY" \
               image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "$image"
           done

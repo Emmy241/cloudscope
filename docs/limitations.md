@@ -1,6 +1,13 @@
 # Limitations
 
-Updated every milestone. At M6:
+Updated every milestone. At M7 (release):
+
+* **AWS mode is verified against botocore Stubber responses only**, never against a live account. Everything else in this list applies to both modes.
+* **The database image runs `apk upgrade` at build time**, so two builds on different days can contain different (newer) Alpine packages. The base image is digest-pinned and Trivy gates every build in CI.
+* **The `finding-exchange v1` export marks base findings `resolved` or `not_retested` only when a comparison base is chosen.** Without one, every finding is `open`.
+* **Local deployment only:** plain HTTP on 127.0.0.1, one host, no TLS. It is not designed or tested for internet exposure.
+
+At M6:
 
 * **Comparison works across CloudScope account registrations of the same AWS account ID.** In the demo, s1 to s6 are separate fixture registrations of account 111122223333, so the comparison warns "different data sources". Runs of different AWS accounts are refused.
 * **`resolved` means "assessed again and not found".** A finding whose subject no longer exists is also `resolved`, with that reason. When the current run could not answer, the item is `not_reassessed`.
