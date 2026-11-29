@@ -55,7 +55,7 @@ def test_weak_secret_rejected(env: pytest.MonkeyPatch, secret: str) -> None:
 
 def test_config_error_never_echoes_secret_values(env: pytest.MonkeyPatch) -> None:
     leaky_secret = "change-me-but-this-is-the-real-secret-XYZ123"
-    leaky_url = "mysql://admin:sup3rS3cretPw@db.internal/prod"
+    leaky_url = "mysql://owner:sup3rS3cretPw@db.internal/prod"
     env.setenv("CLOUDSCOPE_SECRET_KEY", leaky_secret)
     env.setenv("CLOUDSCOPE_DATABASE_URL", leaky_url)
     with pytest.raises(ConfigError) as excinfo:

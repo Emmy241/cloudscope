@@ -2,8 +2,8 @@ import { defineConfig, devices } from "@playwright/test";
 
 /**
  * Browser smoke tests against a running stack (docker compose) through nginx.
- * Optional env: E2E_BASE_URL (default http://127.0.0.1:8080). Account variables are added
- * when the journey gains sign-in (M1).
+ * Required env: E2E_EMAIL, E2E_PASSWORD (a workspace owner), E2E_MEMBER_EMAIL (another user).
+ * Optional: E2E_BASE_URL (default http://127.0.0.1:8080).
  */
 export default defineConfig({
   testDir: "./e2e",

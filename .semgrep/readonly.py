@@ -39,6 +39,16 @@ def read(iam, s3, paginator, app, parser):
     getattr(iam, "get_account_password_policy")()
 
 
+def cookies(response):
+    # ok: cloudscope-aws-write-call
+    response.set_cookie("cloudscope_session", "v", httponly=True)
+    # ok: cloudscope-aws-write-call
+    response.delete_cookie("cloudscope_session")
+    # Only the exact cookie names are excluded, not the prefix.
+    # ruleid: cloudscope-aws-write-call
+    return response.set_cookie_banner
+
+
 def database():
     from sqlalchemy import create_engine
 

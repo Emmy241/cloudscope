@@ -14,7 +14,8 @@ from app.config import AppEnv, Settings, get_settings
 from app.db import Database
 from app.logging_config import configure_logging
 from app.middleware import RequestContextMiddleware
-from app.routers import health
+from app.routers import auth, health, workspaces
+from app.services.auth import LoginLimiter
 
 log = logging.getLogger("cloudscope")
 
@@ -46,6 +47,7 @@ def create_app(
     )
     app.state.settings = settings
     app.state.db = db
+    app.state.login_limiter = LoginLimiter(settings.login_attempts_per_minute)
 
     @app.exception_handler(RequestValidationError)
     async def validation_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -55,5 +57,7 @@ def create_app(
 
     # Unhandled exceptions are converted to a safe 500 by RequestContextMiddleware.
     app.include_router(health.router, prefix=API_PREFIX)
+    app.include_router(auth.router, prefix=API_PREFIX)
+    app.include_router(workspaces.router, prefix=API_PREFIX)
     app.add_middleware(RequestContextMiddleware)
     return app
