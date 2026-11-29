@@ -109,6 +109,19 @@ InventoryView + rule results -> build_graph -> nodes + observed/inferred edges
   * a legend;
   * an optional, lazy-loaded React Flow + dagre graph view (solid = observed, dashed = inferred, each edge labelled in text).
 
+## Comparison and reports (M6)
+
+* **Comparison.** `app/domain/compare.py` is pure functions over `RunData`, which `app/services/compare.py` loads from stored rows.
+  * Findings match by fingerprint. "Resolved" requires the current run's result for the same rule and subject.
+  * Lost coverage (`not_assessed`/`error`, for a subject or a whole rule) gives `not_reassessed`.
+  * Paths match by fingerprint. Inventory compares principals and policy documents.
+  * Both runs must be in the caller's workspace and cover the same AWS account ID.
+* **Reports.** `app/services/reports.py` builds the report dict from stored rows, passes it through `redact_secrets`, and renders JSON or Markdown. The Markdown renderer escapes every stored string with `md()`.
+* **API.** Both routes are read-only:
+  * `GET /runs/{id}/compare?base=`;
+  * `GET /runs/{id}/report?format=json|md&compare_to=`. This returns an attachment with `Content-Security-Policy: default-src 'none'; sandbox`, `nosniff` and `no-store`, and writes a `report.exported` audit row.
+* **UI.** `/reports` offers run and base selection, download links and the comparison view. The Overview shows the latest run's tiles, each linking to its records.
+
 ## Probes
 
 | Route | Purpose |

@@ -222,3 +222,37 @@ test("s3 attack path: step list with provenance, then the graph view under the C
   await expect(figure.getByText(/ADMIN_EQUIVALENT · inferred/)).toBeVisible();
   expect(cspErrors).toEqual([]);
 });
+
+test("compare s1 with s6 in Reports and download the Markdown report", async ({ page }) => {
+  await signIn(page);
+  await analyse(page, "s6-remediated", `r6-${Date.now().toString(36)}`);
+  await expect(async () => {
+    await page.reload();
+    await expect(page.getByText("Completed").first()).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
+  await page.getByRole("link", { name: "Reports", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Reports", level: 1 })).toBeVisible();
+  // The newest run (s6) is selected; compare with an earlier s1 run of the same account.
+  const base = page.getByLabel(/Compare with/);
+  const s1Value = await base
+    .locator("option", { hasText: /^#\d+ s1-/ })
+    .first()
+    .getAttribute("value");
+  expect(s1Value).toBeTruthy();
+  await base.selectOption(s1Value ?? "");
+  const comparison = page.getByRole("region", { name: /compared with run/ });
+  const resolved = comparison.getByRole("region", { name: /^Resolved/ });
+  await expect(resolved.getByText(/dev-alice can escalate to ops-automation/)).toBeVisible();
+  await expect(comparison.getByText(/Different data sources/)).toBeVisible();
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Download report.md" }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/^cloudscope-run-\d+-report\.md$/);
+  const path = await download.path();
+  const fs = await import("node:fs/promises");
+  const text = await fs.readFile(path, "utf8");
+  expect(text).toContain("SYNTHETIC DATA: not a real AWS account");
+  expect(text).toContain("## Limitations");
+  expect(text).toMatch(/## Comparison with run \d+/);
+});

@@ -1,6 +1,6 @@
 # CloudScope — Architecture & Implementation Plan
 
-Status: **Plan accepted 2026-11-28 with all recommendations: fixture upload allowed; no AWS sandbox, so AWS mode is labelled "verified against test stubs only"; the hygiene rules are kept; remediation is prose plus example JSON. M0–M4 merged; M5 complete locally (2026-11-29). M5 note: login profiles stay uncollected (§1.9), so users without an active key are assumed entry points, capped at medium confidence. ADR-005 amended: the ExternalId is derived rather than stored, because AssumeRole needs the full value on every run.**
+Status: **Plan accepted 2026-11-28 with all recommendations: fixture upload allowed; no AWS sandbox, so AWS mode is labelled "verified against test stubs only"; the hygiene rules are kept; remediation is prose plus example JSON. M0–M5 merged; M6 complete locally (2026-11-29). M5 note: login profiles stay uncollected (§1.9), so users without an active key are assumed entry points, capped at medium confidence. ADR-005 amended: the ExternalId is derived rather than stored, because AssumeRole needs the full value on every run.**
 Scope: the MVP defined in `SPEC.md`. Roadmap weeks 7–9.
 Rule: build and test one milestone at a time, each on its own branch and PR, merged by the user once CI is green. A milestone is done only when its exit tests pass and its report has been written (files changed, behaviour, tests run, results, known gaps, next task).
 

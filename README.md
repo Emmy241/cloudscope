@@ -2,7 +2,13 @@
 
 A **read-only** AWS analyser. It inventories IAM identities, policies and selected resource exposure, then produces explainable findings and identity-to-resource attack paths. Every conclusion separates what was **observed** from what was **inferred**.
 
-> **Status: M5 (attack-path graph).**
+> **Status: M6 (snapshot comparison and reports).**
+> * Compare two runs of the same AWS account. Findings are classed by fingerprint as new, persisting, resolved, or **not re-assessed** when coverage was missing. Paths are new, persisting or resolved, and inventory changes are listed. Warnings appear for a different mode, rule pack, region scope or data source.
+> * `report.json` and `report.md` are built only from stored rows. They state scope, the UTC collection time, the rule pack, coverage and collection errors, findings (observed apart from inferred), paths, the comparison and the limitations, with the synthetic label.
+> * Every value passes the secret redactor, Markdown escapes all stored text, and downloads are attachments with `default-src 'none'`. Each export is audited.
+> * The Overview shows the latest run's metrics, each linking to its records. The Reports page offers both downloads and the comparison view.
+>
+> **Earlier, M5 (attack-path graph).**
 > * Each run builds a typed graph. **Observed** edges (membership, attached policies, trust, bucket grants) cite the collected document. **Inferred** edges (admin-equivalent, PassRole, assume, read/write, public access) name their rule and assumptions ([ADR-008](docs/adr/008-attack-path-graph.md)).
 > * A bounded search (depth 6, 50 paths, 20,000 edges) finds paths from users, external accounts and `*` to the account administrator and to sensitive or public buckets. Every step is explained in one templated sentence, and a path's confidence is its weakest step.
 > * The golden paths for s1–s4 are exact, and s6 produces none of them. A generated account with 2,000 principals stays within the bounds in under 10 seconds.
@@ -41,7 +47,7 @@ A **read-only** AWS analyser. It inventories IAM identities, policies and select
 >   * A route-inventory test fails on any unclassified or remediation-named route.
 > * **Other foundations:** configuration is validated fail-fast (AWS mode off unless the operator enables it with an account allowlist), health and readiness probes, redaction that covers AWS key, session-token, signature and PEM shapes, the owner/runtime database-role split, and a hardened compose stack.
 >
-> Comparison, reports and the release arrive in M6–M7 ([PLAN.md](PLAN.md)). All data is synthetic, and CloudScope never touches a cloud account unless an operator explicitly configures AWS mode.
+> Release hardening arrives in M7 ([PLAN.md](PLAN.md)). All data is synthetic, and CloudScope never touches a cloud account unless an operator explicitly configures AWS mode.
 
 ## Quick start
 
