@@ -90,6 +90,25 @@ normalised items + call outcomes -> InventoryView -> rule pack 1.0.0 (8 rules)
   * `GET /runs/{id}/rule-results`;
   * `GET /rules`.
 
+## Attack-path graph (M5, ADR-008)
+
+```text
+InventoryView + rule results -> build_graph -> nodes + observed/inferred edges
+  -> find_paths (BFS, depth 6, 50 paths, 20,000 edges) -> attack_paths (steps + text)
+```
+
+* **Builder.** `app/domain/graph/build.py` creates nodes for principals, policies, buckets, trails, external principals and `account_admin`.
+  * Observed edges cite the collected item and pointer.
+  * Inferred edges reuse the M4 findings (CS-IAM-001/002/003, CS-S3-001) or the evaluator, and carry `rule_id`, assumptions and confidence.
+* **Search.** `app/domain/graph/paths.py` searches from entry points to targets. It keeps the shortest path per pair and records any bound that stopped it in `analysis_runs.path_search`.
+* **Storage.** The graph and paths are stored in `graph_nodes`, `graph_edges` and `attack_paths`, in the same transaction as findings.
+* **API.** Read-only: `GET /runs/{id}/attack-paths` and `GET /runs/{id}/attack-paths/{path_id}`. The detail returns the steps with their edges, evidence and assumptions, plus the nodes in path order.
+* **UI.** `/attack-paths` shows:
+  * the path list;
+  * the step list, which is the primary view;
+  * a legend;
+  * an optional, lazy-loaded React Flow + dagre graph view (solid = observed, dashed = inferred, each edge labelled in text).
+
 ## Probes
 
 | Route | Purpose |

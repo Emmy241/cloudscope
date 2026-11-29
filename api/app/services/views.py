@@ -52,6 +52,7 @@ def run_out(db: DbSession, run: AnalysisRun) -> RunOut:
         collected_at=snapshot.collected_at if snapshot else None,
         rule_pack_version=run.rule_pack_version,
         rule_pack_hash=run.rule_pack_hash,
+        path_search=run.path_search,
         findings_by_severity=(severity_counts(db, run.id) if run.rule_pack_version else None),
     )
 

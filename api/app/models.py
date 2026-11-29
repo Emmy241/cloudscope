@@ -278,6 +278,7 @@ class AnalysisRun(Base):
     failure_reason: Mapped[str | None] = mapped_column(String(120))
     rule_pack_version: Mapped[str | None] = mapped_column(String(16))
     rule_pack_hash: Mapped[str | None] = mapped_column(String(64))
+    path_search: Mapped[dict[str, Any] | None] = mapped_column(JSON)
 
     __table_args__ = (
         UniqueConstraint("account_id", "number", name="uq_analysis_runs_number"),
@@ -387,3 +388,61 @@ class RuleResultRow(Base):
     )
 
     __table_args__ = (Index("ix_rule_results_run_rule", "run_id", "rule_id"),)
+
+
+class GraphNode(Base):
+    __tablename__ = "graph_nodes"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("analysis_runs.id", ondelete="CASCADE"), nullable=False
+    )
+    key: Mapped[str] = mapped_column(String(2048), nullable=False)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    label: Mapped[str] = mapped_column(String(512), nullable=False)
+    attrs: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+
+    __table_args__ = (UniqueConstraint("run_id", "key", name="uq_graph_nodes_key"),)
+
+
+class GraphEdge(Base):
+    __tablename__ = "graph_edges"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("analysis_runs.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    edge_key: Mapped[str] = mapped_column(String(24), nullable=False)
+    source_key: Mapped[str] = mapped_column(String(2048), nullable=False)
+    target_key: Mapped[str] = mapped_column(String(2048), nullable=False)
+    kind: Mapped[str] = mapped_column(String(24), nullable=False)
+    provenance: Mapped[str] = mapped_column(String(10), nullable=False)
+    confidence: Mapped[str] = mapped_column(String(8), nullable=False)
+    rule_id: Mapped[str | None] = mapped_column(String(16))
+    label: Mapped[str] = mapped_column(String(200), nullable=False)
+    evidence_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
+    assumptions_json: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+
+    __table_args__ = (UniqueConstraint("run_id", "edge_key", name="uq_graph_edges_key"),)
+
+
+class AttackPathRow(Base):
+    __tablename__ = "attack_paths"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("analysis_runs.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    workspace_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    position: Mapped[int] = mapped_column(nullable=False)
+    entry_node: Mapped[str] = mapped_column(String(2048), nullable=False)
+    target_node: Mapped[str] = mapped_column(String(2048), nullable=False)
+    entry_basis: Mapped[str] = mapped_column(String(200), nullable=False)
+    length: Mapped[int] = mapped_column(nullable=False)
+    confidence: Mapped[str] = mapped_column(String(8), nullable=False)
+    steps_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("run_id", "fingerprint", name="uq_attack_paths_fingerprint"),
+    )

@@ -10,7 +10,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: "Accounts", to: "/accounts" },
   { label: "Inventory", to: "/inventory" },
   { label: "Findings", to: "/findings" },
-  { label: "Attack Paths", milestone: "M5" },
+  { label: "Attack Paths", to: "/attack-paths" },
   { label: "Analysis Runs", to: "/runs" },
   { label: "Reports", milestone: "M6" },
   { label: "Settings", to: "/settings" },

@@ -116,5 +116,56 @@
    "customer-exports",
    "Block Public Access settings were not collected (account and bucket), so exposure cannot be decided."
   ]
+ ],
+ "attack_paths": [
+  {
+   "path": "dev-alice → CAN_READ → customer-exports",
+   "entry_basis": "assumed console sign-in (login profiles are never collected)",
+   "confidence": "medium",
+   "steps": [
+    [
+     "CAN_READ",
+     "inferred",
+     "evaluator",
+     "high",
+     "dev-alice can read objects in customer-exports."
+    ]
+   ]
+  },
+  {
+   "path": "dev-alice → CAN_PASS_ROLE_TO → ops-automation → ADMIN_EQUIVALENT → Account administrator (111122223333)",
+   "entry_basis": "assumed console sign-in (login profiles are never collected)",
+   "confidence": "medium",
+   "steps": [
+    [
+     "CAN_PASS_ROLE_TO",
+     "inferred",
+     "CS-IAM-002",
+     "high",
+     "dev-alice can pass the role ops-automation to lambda.amazonaws.com and run code as it."
+    ],
+    [
+     "ADMIN_EQUIVALENT",
+     "inferred",
+     "CS-IAM-001",
+     "high",
+     "ops-automation has administrator-equivalent permissions."
+    ]
+   ]
+  },
+  {
+   "path": "ops-bob → CAN_READ → customer-exports",
+   "entry_basis": "active access key",
+   "confidence": "high",
+   "steps": [
+    [
+     "CAN_READ",
+     "inferred",
+     "evaluator",
+     "high",
+     "ops-bob can read objects in customer-exports."
+    ]
+   ]
+  }
  ]
 }

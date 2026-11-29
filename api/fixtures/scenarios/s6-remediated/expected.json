@@ -62,5 +62,35 @@
    "title": "ops-automation is admin-equivalent"
   }
  ],
- "not_assessed": []
+ "not_assessed": [],
+ "attack_paths": [
+  {
+   "path": "dev-alice → CAN_READ → customer-exports",
+   "entry_basis": "assumed console sign-in (login profiles are never collected)",
+   "confidence": "medium",
+   "steps": [
+    [
+     "CAN_READ",
+     "inferred",
+     "evaluator",
+     "high",
+     "dev-alice can read objects in customer-exports."
+    ]
+   ]
+  },
+  {
+   "path": "ops-bob → CAN_READ → customer-exports",
+   "entry_basis": "active access key",
+   "confidence": "high",
+   "steps": [
+    [
+     "CAN_READ",
+     "inferred",
+     "evaluator",
+     "high",
+     "ops-bob can read objects in customer-exports."
+    ]
+   ]
+  }
+ ]
 }

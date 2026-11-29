@@ -69,5 +69,49 @@
    "title": "marketing-assets is publicly accessible"
   }
  ],
- "not_assessed": []
+ "not_assessed": [],
+ "attack_paths": [
+  {
+   "path": "ops-bob → CAN_READ → customer-exports",
+   "entry_basis": "active access key",
+   "confidence": "high",
+   "steps": [
+    [
+     "CAN_READ",
+     "inferred",
+     "evaluator",
+     "high",
+     "ops-bob can read objects in customer-exports."
+    ]
+   ]
+  },
+  {
+   "path": "ops-bob → CAN_READ → marketing-assets",
+   "entry_basis": "active access key",
+   "confidence": "high",
+   "steps": [
+    [
+     "CAN_READ",
+     "inferred",
+     "evaluator",
+     "high",
+     "ops-bob can read objects in marketing-assets."
+    ]
+   ]
+  },
+  {
+   "path": "Anyone (*) → PUBLIC_ACCESS → marketing-assets",
+   "entry_basis": "external principal",
+   "confidence": "high",
+   "steps": [
+    [
+     "PUBLIC_ACCESS",
+     "inferred",
+     "CS-S3-001",
+     "high",
+     "Anyone on the internet can access marketing-assets."
+    ]
+   ]
+  }
+ ]
 }

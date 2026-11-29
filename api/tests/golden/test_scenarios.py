@@ -17,6 +17,9 @@ import pytest
 from app.collector.collect import collect, coverage
 from app.collector.fixture.api import FixtureCloudApi
 from app.collector.fixture.bundle import validate_bytes
+from app.domain.graph.build import Graph, build_graph
+from app.domain.graph.paths import find_paths
+from app.domain.graph.paths import summary as path_summary
 from app.domain.inventory.normalise import counts, key_hasher, normalise, secret_hits
 from app.domain.rules.pack import (
     RULE_PACK_VERSION,
@@ -31,13 +34,32 @@ SCENARIOS = Path(__file__).parents[2] / "fixtures" / "scenarios"
 NAMES = sorted(p.name for p in SCENARIOS.iterdir() if p.is_dir())
 
 
+def _paths(graph: Graph) -> list[dict[str, Any]]:
+    """Golden form of each path: node sequence, edge kinds, provenance, rule and step text."""
+    result = find_paths(graph)
+    assert result.stopped_by is None
+    return [
+        {
+            "path": path_summary(graph, p),
+            "entry_basis": p.entry_basis,
+            "confidence": p.confidence,
+            "steps": [
+                [s["kind"], s["provenance"], s["rule_id"], s["confidence"], s["text"]]
+                for s in p.steps
+            ],
+        }
+        for p in result.paths
+    ]
+
+
 def _run(name: str) -> tuple[dict[str, Any], dict[str, Any]]:
     bundle = validate_bytes((SCENARIOS / name / "bundle.json").read_bytes())
     collection = collect(FixtureCloudApi(bundle), lambda: datetime(2026, 11, 29, tzinfo=UTC))
     items = normalise(collection, key_hasher("golden-" + "k" * 40))
     assert secret_hits(items) == []
     cov = coverage(collection)
-    results = run_pack(view_from_collection(collection, items, bundle.collected_at))
+    view = view_from_collection(collection, items, bundle.collected_at)
+    results = run_pack(view)
     actual = {
         "scenario": name,
         "status": "completed" if cov["complete"] else "partial",
@@ -63,6 +85,7 @@ def _run(name: str) -> tuple[dict[str, Any], dict[str, Any]]:
         "not_assessed": sorted(
             [r.rule_id, r.subject_key, r.reason] for r in results if r.outcome == "not_assessed"
         ),
+        "attack_paths": _paths(build_graph(view, results)),
     }
     expected = json.loads((SCENARIOS / name / "expected.json").read_text(encoding="utf-8"))
     return actual, expected
@@ -102,6 +125,28 @@ def test_s5_marks_the_denied_bucket_data_as_unknown_not_absent() -> None:
     assert "s3:GetBucketPolicy" in bucket.attributes["gaps"]
     trail = next(i for i in items if i.kind == "trail")
     assert trail.attributes["management_events"] is None
+
+
+S1_TO_S4_PATHS = {
+    "s1-passrole-escalation": "dev-alice → CAN_PASS_ROLE_TO → ops-automation → "
+    "ADMIN_EQUIVALENT → Account administrator (111122223333)",
+    "s2-external-trust": "External account 444455556666 → CAN_ASSUME → vendor-sync → CAN_READ "
+    "→ customer-exports",
+    "s3-group-wildcard-stale-key": "ci-legacy → MEMBER_OF → legacy-admins → ADMIN_EQUIVALENT → "
+    "Account administrator (111122223333)",
+    "s4-public-bucket-no-trail": "Anyone (*) → PUBLIC_ACCESS → marketing-assets",
+}
+
+
+@pytest.mark.parametrize("name", sorted(S1_TO_S4_PATHS))
+def test_each_scenario_produces_its_attack_path(name: str) -> None:
+    actual, _ = _run(name)
+    assert S1_TO_S4_PATHS[name] in [p["path"] for p in actual["attack_paths"]]
+
+
+def test_s6_produces_none_of_the_s1_to_s4_paths() -> None:
+    actual, _ = _run("s6-remediated")
+    assert not set(S1_TO_S4_PATHS.values()) & {p["path"] for p in actual["attack_paths"]}
 
 
 def test_sensitive_tag_is_the_only_tag_kept() -> None:
