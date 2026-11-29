@@ -1,0 +1,23 @@
+{
+ "scenario": "s4-public-bucket-no-trail",
+ "status": "completed",
+ "inventory": {
+  "access_key": 1,
+  "account_bpa": 1,
+  "bucket": 3,
+  "group": 1,
+  "managed_policy": 3,
+  "password_policy": 1,
+  "role": 2,
+  "trail": 1,
+  "user": 1
+ },
+ "coverage": {
+  "calls": 31,
+  "by_outcome": {
+   "ok": 31
+  },
+  "complete": true,
+  "gaps": []
+ }
+}

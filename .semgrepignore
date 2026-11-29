@@ -1,0 +1,8 @@
+:include .gitignore
+
+# Synthetic scenario bundles (JSON data, AWS documentation-style values). Their access key IDs
+# follow the AWS "...EXAMPLE" convention, which Semgrep's generic secrets rule does not honour.
+# Gitleaks (which does) still scans them in the `secrets` job, every bundle is validated and
+# secret-scanned by the app itself (app/collector/fixture/bundle.py), and the read-only rules
+# target Python only.
+api/fixtures/scenarios/

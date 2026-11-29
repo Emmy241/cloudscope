@@ -2,7 +2,13 @@
 
 A **read-only** AWS analyser. It inventories IAM identities, policies and selected resource exposure, then produces explainable findings and identity-to-resource attack paths. Every conclusion separates what was **observed** from what was **inferred**.
 
-> **Status: M1 (workspaces, isolation, audit).**
+> **Status: M2 (fixture collection and inventory).**
+> * Six synthetic scenarios (boto3 response shape) run through the real collector and normaliser, offline and with no credentials. The account ID and role come from the scenario. A run needs a preflight under 10 minutes old and the typed account ID.
+> * Every call is recorded. Denied, throttled, truncated or unrecorded calls are coverage gaps, and the data behind them is "unknown", never "absent".
+> * Uploaded bundles are untrusted: size, depth and NUL limits, a closed schema, the read-only operation allowlist, caps, and a secret-shape scan.
+> * Access key IDs are never stored, only their last 4 characters plus an HMAC. Account deletion uses the preview, typed-confirmation and audit protocol.
+>
+> **Earlier, M1 (workspaces, isolation, audit).**
 > * Users are created by the CLI, with cookie sessions, HMAC CSRF, an Origin allowlist, Argon2id and login rate limits.
 > * Workspaces have a viewer < analyst < owner ladder, enforced server-side on every route. An authorisation matrix covers every route against 6 caller types, with no existence oracle.
 > * The audit trail is append-only.

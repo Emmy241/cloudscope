@@ -14,8 +14,9 @@ from app.config import AppEnv, Settings, get_settings
 from app.db import Database
 from app.logging_config import configure_logging
 from app.middleware import RequestContextMiddleware
-from app.routers import auth, health, workspaces
+from app.routers import accounts, auth, health, runs, workspaces
 from app.services.auth import LoginLimiter
+from app.worker import RunWorker
 
 log = logging.getLogger("cloudscope")
 
@@ -33,7 +34,12 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         log.info("startup", extra={"app_env": settings.app_env.value})
+        worker = RunWorker(db, settings) if settings.run_worker else None
+        if worker is not None:
+            worker.begin()
         yield
+        if worker is not None:
+            worker.halt()
         db.dispose()
 
     show_docs = settings.app_env is not AppEnv.PRODUCTION
@@ -58,6 +64,8 @@ def create_app(
     # Unhandled exceptions are converted to a safe 500 by RequestContextMiddleware.
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(auth.router, prefix=API_PREFIX)
+    app.include_router(accounts.router, prefix=API_PREFIX)
+    app.include_router(runs.router, prefix=API_PREFIX)
     app.include_router(workspaces.router, prefix=API_PREFIX)
     app.add_middleware(RequestContextMiddleware)
     return app

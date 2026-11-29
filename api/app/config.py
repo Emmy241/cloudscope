@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     ]
     login_attempts_per_minute: int = Field(default=5, ge=1, le=100)
 
+    # Analysis runs (ADR-001): an in-process worker thread; tests drive it directly instead.
+    run_worker: bool = True
+    runs_per_hour_per_workspace: int = Field(default=10, ge=1, le=1000)
+
     @field_validator("allowed_origins", mode="before")
     @classmethod
     def _split_origins(cls, value: object) -> object:

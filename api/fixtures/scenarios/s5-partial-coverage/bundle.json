@@ -1,0 +1,506 @@
+{
+ "schema_version": "1.0",
+ "scenario": "s5-partial-coverage",
+ "title": "Partial coverage",
+ "description": "Scenario s1 where the bucket policy of customer-exports was denied and the trail's event selectors were throttled.",
+ "identity": {
+  "account_id": "111122223333",
+  "role_arn": "arn:aws:iam::111122223333:role/CloudScopeReadOnly",
+  "alias": "acme-s5",
+  "regions": [
+   "eu-west-1"
+  ]
+ },
+ "collected_at": "2026-11-29T10:00:00Z",
+ "responses": {
+  "cloudtrail:DescribeTrails": [
+   {
+    "trailList": [
+     {
+      "Name": "org-trail",
+      "S3BucketName": "acme-cloudtrail-logs",
+      "IsMultiRegionTrail": true,
+      "HomeRegion": "eu-west-1",
+      "TrailARN": "arn:aws:cloudtrail:eu-west-1:111122223333:trail/org-trail",
+      "LogFileValidationEnabled": true,
+      "IsOrganizationTrail": false
+     }
+    ]
+   }
+  ],
+  "cloudtrail:GetTrailStatus@arn:aws:cloudtrail:eu-west-1:111122223333:trail/org-trail": [
+   {
+    "IsLogging": true
+   }
+  ],
+  "iam:GetAccessKeyLastUsed@AKIAOPSBOB111EXAMPLE": [
+   {
+    "UserName": "ops-bob",
+    "AccessKeyLastUsed": {
+     "LastUsedDate": "2026-11-28T17:00:00Z",
+     "ServiceName": "s3",
+     "Region": "eu-west-1"
+    }
+   }
+  ],
+  "iam:GetAccountAuthorizationDetails": [
+   {
+    "UserDetailList": [
+     {
+      "Path": "/",
+      "UserName": "ops-bob",
+      "UserId": "AIDAOPSBOBXXXXXXEXAM",
+      "Arn": "arn:aws:iam::111122223333:user/ops-bob",
+      "CreateDate": "2025-01-15T09:00:00Z",
+      "UserPolicyList": [],
+      "GroupList": [
+       "developers"
+      ],
+      "AttachedManagedPolicies": [
+       {
+        "PolicyName": "ReadOnlyAccess",
+        "PolicyArn": "arn:aws:iam::aws:policy/ReadOnlyAccess"
+       }
+      ],
+      "Tags": []
+     },
+     {
+      "Path": "/",
+      "UserName": "dev-alice",
+      "UserId": "AIDADEVALICEXXXXEXAM",
+      "Arn": "arn:aws:iam::111122223333:user/dev-alice",
+      "CreateDate": "2025-01-15T09:00:00Z",
+      "UserPolicyList": [
+       {
+        "PolicyName": "lambda-deploy",
+        "PolicyDocument": {
+         "Version": "2012-10-17",
+         "Statement": [
+          {
+           "Effect": "Allow",
+           "Action": "iam:PassRole",
+           "Resource": "*"
+          },
+          {
+           "Effect": "Allow",
+           "Action": [
+            "lambda:CreateFunction",
+            "lambda:InvokeFunction"
+           ],
+           "Resource": "*"
+          }
+         ]
+        }
+       }
+      ],
+      "GroupList": [
+       "developers"
+      ],
+      "AttachedManagedPolicies": [],
+      "Tags": []
+     }
+    ],
+    "GroupDetailList": [
+     {
+      "Path": "/",
+      "GroupName": "developers",
+      "GroupId": "AGPADEVELOPERSXXEXAM",
+      "Arn": "arn:aws:iam::111122223333:group/developers",
+      "CreateDate": "2025-01-15T09:00:00Z",
+      "GroupPolicyList": [],
+      "AttachedManagedPolicies": [
+       {
+        "PolicyName": "ReadOnlyAccess",
+        "PolicyArn": "arn:aws:iam::aws:policy/ReadOnlyAccess"
+       }
+      ]
+     }
+    ],
+    "RoleDetailList": [],
+    "Policies": [],
+    "IsTruncated": true,
+    "Marker": "page-2"
+   },
+   {
+    "UserDetailList": [],
+    "GroupDetailList": [],
+    "RoleDetailList": [
+     {
+      "Path": "/",
+      "RoleName": "CloudScopeReadOnly",
+      "RoleId": "AROACLOUDSCOPEREEXAM",
+      "Arn": "arn:aws:iam::111122223333:role/CloudScopeReadOnly",
+      "CreateDate": "2025-01-15T09:00:00Z",
+      "AssumeRolePolicyDocument": {
+       "Version": "2012-10-17",
+       "Statement": [
+        {
+         "Effect": "Allow",
+         "Principal": {
+          "AWS": "arn:aws:iam::999988887777:root"
+         },
+         "Action": "sts:AssumeRole",
+         "Condition": {
+          "StringEquals": {
+           "sts:ExternalId": "cloudscope-external-id-example"
+          }
+         }
+        }
+       ]
+      },
+      "InstanceProfileList": [],
+      "RolePolicyList": [],
+      "AttachedManagedPolicies": [
+       {
+        "PolicyName": "ReadOnlyAccess",
+        "PolicyArn": "arn:aws:iam::aws:policy/ReadOnlyAccess"
+       }
+      ],
+      "Tags": [],
+      "RoleLastUsed": {
+       "LastUsedDate": "2026-11-20T08:00:00Z",
+       "Region": "eu-west-1"
+      }
+     },
+     {
+      "Path": "/",
+      "RoleName": "app-deploy",
+      "RoleId": "AROAAPPDEPLOYXXXEXAM",
+      "Arn": "arn:aws:iam::111122223333:role/app-deploy",
+      "CreateDate": "2025-01-15T09:00:00Z",
+      "AssumeRolePolicyDocument": {
+       "Version": "2012-10-17",
+       "Statement": [
+        {
+         "Effect": "Allow",
+         "Principal": {
+          "Service": "codebuild.amazonaws.com"
+         },
+         "Action": "sts:AssumeRole"
+        }
+       ]
+      },
+      "InstanceProfileList": [],
+      "RolePolicyList": [],
+      "AttachedManagedPolicies": [
+       {
+        "PolicyName": "acme-app-deploy",
+        "PolicyArn": "arn:aws:iam::111122223333:policy/acme-app-deploy"
+       }
+      ],
+      "Tags": [],
+      "RoleLastUsed": {
+       "LastUsedDate": "2026-11-20T08:00:00Z",
+       "Region": "eu-west-1"
+      }
+     },
+     {
+      "Path": "/",
+      "RoleName": "ops-automation",
+      "RoleId": "AROAOPSAUTOMATIOEXAM",
+      "Arn": "arn:aws:iam::111122223333:role/ops-automation",
+      "CreateDate": "2025-01-15T09:00:00Z",
+      "AssumeRolePolicyDocument": {
+       "Version": "2012-10-17",
+       "Statement": [
+        {
+         "Effect": "Allow",
+         "Principal": {
+          "Service": "lambda.amazonaws.com"
+         },
+         "Action": "sts:AssumeRole"
+        }
+       ]
+      },
+      "InstanceProfileList": [],
+      "RolePolicyList": [],
+      "AttachedManagedPolicies": [
+       {
+        "PolicyName": "AdministratorAccess",
+        "PolicyArn": "arn:aws:iam::aws:policy/AdministratorAccess"
+       }
+      ],
+      "Tags": [],
+      "RoleLastUsed": {
+       "LastUsedDate": "2026-11-20T08:00:00Z",
+       "Region": "eu-west-1"
+      }
+     }
+    ],
+    "Policies": [],
+    "IsTruncated": true,
+    "Marker": "page-3"
+   },
+   {
+    "UserDetailList": [],
+    "GroupDetailList": [],
+    "RoleDetailList": [],
+    "Policies": [
+     {
+      "PolicyName": "AdministratorAccess",
+      "PolicyId": "ANPAADMINISTRATOEXAM",
+      "Arn": "arn:aws:iam::aws:policy/AdministratorAccess",
+      "Path": "/",
+      "DefaultVersionId": "v1",
+      "AttachmentCount": 1,
+      "IsAttachable": true,
+      "PolicyVersionList": [
+       {
+        "Document": {
+         "Version": "2012-10-17",
+         "Statement": [
+          {
+           "Effect": "Allow",
+           "Action": "*",
+           "Resource": "*"
+          }
+         ]
+        },
+        "VersionId": "v1",
+        "IsDefaultVersion": true
+       }
+      ]
+     },
+     {
+      "PolicyName": "ReadOnlyAccess",
+      "PolicyId": "ANPAREADONLYACCEEXAM",
+      "Arn": "arn:aws:iam::aws:policy/ReadOnlyAccess",
+      "Path": "/",
+      "DefaultVersionId": "v1",
+      "AttachmentCount": 3,
+      "IsAttachable": true,
+      "PolicyVersionList": [
+       {
+        "Document": {
+         "Version": "2012-10-17",
+         "Statement": [
+          {
+           "Effect": "Allow",
+           "Action": [
+            "s3:Get*",
+            "s3:List*",
+            "iam:Get*",
+            "iam:List*",
+            "cloudtrail:Describe*"
+           ],
+           "Resource": "*"
+          }
+         ]
+        },
+        "VersionId": "v1",
+        "IsDefaultVersion": true
+       }
+      ]
+     },
+     {
+      "PolicyName": "acme-app-deploy",
+      "PolicyId": "ANPAACMEAPPDEPLOEXAM",
+      "Arn": "arn:aws:iam::111122223333:policy/acme-app-deploy",
+      "Path": "/",
+      "DefaultVersionId": "v1",
+      "AttachmentCount": 1,
+      "IsAttachable": true,
+      "PolicyVersionList": [
+       {
+        "Document": {
+         "Version": "2012-10-17",
+         "Statement": [
+          {
+           "Effect": "Allow",
+           "Action": [
+            "s3:PutObject",
+            "s3:GetObject"
+           ],
+           "Resource": "arn:aws:s3:::acme-app-logs/*"
+          }
+         ]
+        },
+        "VersionId": "v1",
+        "IsDefaultVersion": true
+       }
+      ]
+     }
+    ],
+    "IsTruncated": false
+   }
+  ],
+  "iam:GetAccountPasswordPolicy": [
+   {
+    "PasswordPolicy": {
+     "MinimumPasswordLength": 14,
+     "RequireSymbols": true,
+     "RequireNumbers": true,
+     "RequireUppercaseCharacters": true,
+     "RequireLowercaseCharacters": true,
+     "AllowUsersToChangePassword": true,
+     "ExpirePasswords": false,
+     "PasswordReusePrevention": 24
+    }
+   }
+  ],
+  "iam:ListAccessKeys@dev-alice": [
+   {
+    "AccessKeyMetadata": [],
+    "IsTruncated": false
+   }
+  ],
+  "iam:ListAccessKeys@ops-bob": [
+   {
+    "AccessKeyMetadata": [
+     {
+      "UserName": "ops-bob",
+      "AccessKeyId": "AKIAOPSBOB111EXAMPLE",
+      "Status": "Active",
+      "CreateDate": "2026-10-01T09:00:00Z"
+     }
+    ],
+    "IsTruncated": false
+   }
+  ],
+  "iam:ListAccountAliases": [
+   {
+    "AccountAliases": [
+     "acme-s5"
+    ],
+    "IsTruncated": false
+   }
+  ],
+  "s3:GetBucketAcl@acme-app-logs": [
+   {
+    "Owner": {
+     "ID": "owner-canonical-id-example"
+    },
+    "Grants": [
+     {
+      "Grantee": {
+       "ID": "owner-canonical-id-example",
+       "Type": "CanonicalUser"
+      },
+      "Permission": "FULL_CONTROL"
+     }
+    ]
+   }
+  ],
+  "s3:GetBucketAcl@customer-exports": [
+   {
+    "Owner": {
+     "ID": "owner-canonical-id-example"
+    },
+    "Grants": [
+     {
+      "Grantee": {
+       "ID": "owner-canonical-id-example",
+       "Type": "CanonicalUser"
+      },
+      "Permission": "FULL_CONTROL"
+     }
+    ]
+   }
+  ],
+  "s3:GetBucketEncryption@acme-app-logs": [
+   {
+    "ServerSideEncryptionConfiguration": {
+     "Rules": [
+      {
+       "ApplyServerSideEncryptionByDefault": {
+        "SSEAlgorithm": "AES256"
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "s3:GetBucketEncryption@customer-exports": [
+   {
+    "ServerSideEncryptionConfiguration": {
+     "Rules": [
+      {
+       "ApplyServerSideEncryptionByDefault": {
+        "SSEAlgorithm": "aws:kms"
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "s3:GetBucketLocation@acme-app-logs": [
+   {
+    "LocationConstraint": "eu-west-1"
+   }
+  ],
+  "s3:GetBucketLocation@customer-exports": [
+   {
+    "LocationConstraint": "eu-west-1"
+   }
+  ],
+  "s3:GetBucketPublicAccessBlock@acme-app-logs": [
+   {
+    "PublicAccessBlockConfiguration": {
+     "BlockPublicAcls": true,
+     "IgnorePublicAcls": true,
+     "BlockPublicPolicy": true,
+     "RestrictPublicBuckets": true
+    }
+   }
+  ],
+  "s3:GetBucketPublicAccessBlock@customer-exports": [
+   {
+    "PublicAccessBlockConfiguration": {
+     "BlockPublicAcls": true,
+     "IgnorePublicAcls": true,
+     "BlockPublicPolicy": true,
+     "RestrictPublicBuckets": true
+    }
+   }
+  ],
+  "s3:GetBucketTagging@customer-exports": [
+   {
+    "TagSet": [
+     {
+      "Key": "cloudscope:sensitive",
+      "Value": "true"
+     },
+     {
+      "Key": "team",
+      "Value": "data"
+     }
+    ]
+   }
+  ],
+  "s3:ListBuckets": [
+   {
+    "Buckets": [
+     {
+      "Name": "acme-app-logs",
+      "CreationDate": "2025-03-01T09:00:00Z"
+     },
+     {
+      "Name": "customer-exports",
+      "CreationDate": "2025-03-01T09:00:00Z"
+     }
+    ],
+    "Owner": {
+     "ID": "owner-canonical-id-example"
+    }
+   }
+  ],
+  "s3control:GetPublicAccessBlock": [
+   {
+    "PublicAccessBlockConfiguration": {
+     "BlockPublicAcls": true,
+     "IgnorePublicAcls": true,
+     "BlockPublicPolicy": true,
+     "RestrictPublicBuckets": true
+    }
+   }
+  ]
+ },
+ "errors": {
+  "cloudtrail:GetEventSelectors@arn:aws:cloudtrail:eu-west-1:111122223333:trail/org-trail": "Throttling",
+  "s3:GetBucketPolicy@acme-app-logs": "NoSuchBucketPolicy",
+  "s3:GetBucketPolicy@customer-exports": "AccessDenied",
+  "s3:GetBucketPolicyStatus@acme-app-logs": "NoSuchBucketPolicy",
+  "s3:GetBucketPolicyStatus@customer-exports": "AccessDenied",
+  "s3:GetBucketTagging@acme-app-logs": "NoSuchTagSet"
+ }
+}

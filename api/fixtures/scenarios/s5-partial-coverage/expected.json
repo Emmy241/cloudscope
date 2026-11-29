@@ -1,0 +1,45 @@
+{
+ "scenario": "s5-partial-coverage",
+ "status": "partial",
+ "inventory": {
+  "access_key": 1,
+  "account_bpa": 1,
+  "bucket": 2,
+  "group": 1,
+  "inline_policy": 1,
+  "managed_policy": 3,
+  "password_policy": 1,
+  "role": 3,
+  "trail": 1,
+  "user": 2
+ },
+ "coverage": {
+  "calls": 25,
+  "by_outcome": {
+   "denied": 2,
+   "ok": 22,
+   "throttled": 1
+  },
+  "complete": false,
+  "gaps": [
+   {
+    "operation": "s3:GetBucketPolicyStatus",
+    "target": "customer-exports",
+    "outcome": "denied",
+    "code": "AccessDenied"
+   },
+   {
+    "operation": "s3:GetBucketPolicy",
+    "target": "customer-exports",
+    "outcome": "denied",
+    "code": "AccessDenied"
+   },
+   {
+    "operation": "cloudtrail:GetEventSelectors",
+    "target": "arn:aws:cloudtrail:eu-west-1:111122223333:trail/org-trail",
+    "outcome": "throttled",
+    "code": "Throttling"
+   }
+  ]
+ }
+}

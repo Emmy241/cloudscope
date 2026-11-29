@@ -1,0 +1,24 @@
+{
+ "scenario": "s1-passrole-escalation",
+ "status": "completed",
+ "inventory": {
+  "access_key": 1,
+  "account_bpa": 1,
+  "bucket": 2,
+  "group": 1,
+  "inline_policy": 1,
+  "managed_policy": 3,
+  "password_policy": 1,
+  "role": 3,
+  "trail": 1,
+  "user": 2
+ },
+ "coverage": {
+  "calls": 25,
+  "by_outcome": {
+   "ok": 25
+  },
+  "complete": true,
+  "gaps": []
+ }
+}

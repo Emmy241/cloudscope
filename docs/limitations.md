@@ -1,12 +1,20 @@
 # Limitations
 
-Updated every milestone. At M1:
+Updated every milestone. At M2:
+
+* **Collection only.** M2 runs collect and normalise inventory. There are no findings or attack paths yet; those come in M4–M5.
+* **Fixture mode only.** AWS mode is configured off and the adapter arrives in M3. The six scenarios use AWS documentation account IDs and are labelled Synthetic everywhere.
+* **The collector reads CloudTrail once, from the account's first region.** In AWS mode (M3) that call will request shadow trails, so multi-region trails homed elsewhere appear. Per-region trail discovery is not modelled.
+* **Access keys are compared by an HMAC keyed with `CLOUDSCOPE_SECRET_KEY`.** Rotating that key changes every key's natural key, so a later comparison (M6) across a rotation sees them as new.
+* **Uploaded bundles are kept in the database as validated JSON.** They are re-validated on every use. Deleting an uploaded bundle is not offered yet.
+* **The run worker is a single in-process thread** (ADR-001). Runs are processed one at a time, which is fine for a local tool.
+
+At M1:
 
 * **Workspaces and accounts are created with the operator CLI only.** There is no signup and no self-service password reset.
 * **The login rate limiter is in memory, per API process.** It resets on restart, and it assumes a single uvicorn worker, which is how the compose stack runs.
 * **Adding a member reveals whether an email has an account.** An owner who adds an unknown email gets "No active user with that email". Owners are trusted to that extent.
 * **A removal preview expires after 5 minutes.** If anything about the member changes before confirming, the removal is refused and must be previewed again. This is by design.
-* **There are no cloud accounts, collection, findings or attack paths yet.** The navigation shows those sections as planned, with their milestone.
 * **The static read-only guard is name-based.** It flags write-style method names and `getattr` with a constant. It can't see a name computed at runtime. That is why read-only is layered: the runtime SDK hook (L3) and the read-only credentials (L1/L2) arrive in M3, before any AWS call exists.
 * **AWS mode will be verified against botocore Stubber data only.** There is no sandbox account (PLAN Q2), so the real-API behaviour of the adapter is not validated against a live account.
 * **The policy evaluator will not model SCPs, RCPs, permission boundaries in detail, session policies or service-specific quirks** (PLAN §1.6). Where these matter, findings will carry lower confidence and say so.

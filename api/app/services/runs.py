@@ -1,0 +1,281 @@
+"""Analysis runs: queueing (identity before collection) and processing (collect, normalise,
+persist). M2 runs collect only; rules and paths join in M4-M5."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session as DbSession
+
+from app import audit
+from app.collector.collect import COLLECTOR_VERSION, collect, coverage
+from app.collector.fixture.api import FixtureCloudApi
+from app.collector.fixture.bundle import BundleError
+from app.collector.operations import OPERATIONS
+from app.domain.inventory.normalise import counts, key_hasher, normalise, secret_hits
+from app.models import (
+    ActorType,
+    AnalysisRun,
+    CloudAccount,
+    CollectionCallRow,
+    InventoryItem,
+    Snapshot,
+    User,
+)
+from app.services import accounts as account_service
+
+log = logging.getLogger("cloudscope.runs")
+
+RUN_DEADLINE = timedelta(minutes=10)
+SNAPSHOT_SCHEMA = "1.0"
+
+
+class PreflightRequiredError(Exception):
+    """No preflight, an expired one, or one whose identity did not resolve cleanly."""
+
+
+class AccountIdMismatchError(Exception):
+    """The typed account ID differs from the identity the preflight resolved."""
+
+
+class ActiveRunError(Exception):
+    pass
+
+
+class RateLimitedError(Exception):
+    pass
+
+
+def queue_run(
+    db: DbSession,
+    *,
+    actor: User,
+    account: CloudAccount,
+    confirm_account_id: str,
+    runs_per_hour: int,
+    now: datetime | None = None,
+) -> AnalysisRun:
+    now = now or datetime.now(UTC)
+    # Serialise run creation per account (numbering) and read the latest preflight.
+    db.execute(select(CloudAccount.id).where(CloudAccount.id == account.id).with_for_update())
+    check = account_service.latest_preflight(db, account.id)
+    if check is None or check.status != "ok" or check.expires_at <= now:
+        db.rollback()
+        raise PreflightRequiredError
+    typed = confirm_account_id.strip()
+    if typed != check.caller_account_id or typed != account.aws_account_id:
+        db.rollback()
+        raise AccountIdMismatchError
+    recent = db.scalar(
+        select(func.count())
+        .select_from(AnalysisRun)
+        .where(
+            AnalysisRun.workspace_id == account.workspace_id,
+            AnalysisRun.requested_at > now - timedelta(hours=1),
+        )
+    )
+    if (recent or 0) >= runs_per_hour:
+        db.rollback()
+        raise RateLimitedError
+    number = (
+        db.scalar(select(func.max(AnalysisRun.number)).where(AnalysisRun.account_id == account.id))
+        or 0
+    ) + 1
+    run = AnalysisRun(
+        workspace_id=account.workspace_id,
+        account_id=account.id,
+        number=number,
+        status="queued",
+        mode=account.mode,
+        scope={
+            "aws_account_id": check.caller_account_id,
+            "role_arn": check.caller_arn,
+            "regions": check.regions,
+            "alias": check.alias,
+            "mode": account.mode,
+            "synthetic": check.synthetic,
+            "source": account.scenario_key or "upload",
+        },
+        preflight_id=check.id,
+        requested_by=actor.id,
+        requested_at=now,
+    )
+    db.add(run)
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise ActiveRunError from None
+    audit.record(
+        db,
+        action="run.queue",
+        actor_id=actor.id,
+        workspace_id=account.workspace_id,
+        resource_type="analysis_run",
+        resource_id=run.id,
+        details={"account": str(account.id), "number": number, "mode": account.mode},
+    )
+    db.commit()
+    return run
+
+
+# --- processing -------------------------------------------------------------------------
+
+
+def _finish(db: DbSession, run: AnalysisRun, status: str, reason: str | None = None) -> None:
+    run.status = status
+    run.failure_reason = reason
+    run.finished_at = datetime.now(UTC)
+    audit.record(
+        db,
+        action=f"run.{status}",
+        actor_type=ActorType.SYSTEM,
+        workspace_id=run.workspace_id,
+        resource_type="analysis_run",
+        resource_id=run.id,
+        details={"number": run.number, **({"reason": reason} if reason else {})},
+    )
+    db.commit()
+
+
+def process(db: DbSession, run: AnalysisRun, *, secret_key: str) -> None:
+    """Collect, normalise and persist one claimed run. Never raises: every failure ends the
+    run as `failed` with a short reason code."""
+    started = datetime.now(UTC)
+    try:
+        account = db.get(CloudAccount, run.account_id)
+        if account is None:
+            _finish(db, run, "failed", "account_missing")
+            return
+        if account.mode != "fixture":
+            _finish(db, run, "failed", "aws_mode_unavailable")
+            return
+        try:
+            api = FixtureCloudApi(account_service.bundle_for(db, account))
+        except (BundleError, KeyError):
+            _finish(db, run, "failed", "bundle_invalid")
+            return
+        identity = api.identity()
+        if identity.account_id != run.scope.get("aws_account_id"):
+            _finish(db, run, "failed", "identity_mismatch")
+            return
+        collection = collect(api, lambda: datetime.now(UTC))
+        key_mac = key_hasher(secret_key)
+        items = normalise(collection, key_mac)
+        # Access key IDs are call targets (GetAccessKeyLastUsed) but must never be stored:
+        # persist the same HMAC the inventory uses as the key's natural key.
+        for call in collection.calls:
+            if call.target is not None and OPERATIONS[call.operation].target == "access_key":
+                call.target = key_mac(call.target)
+        if secret_hits(items):
+            # Fixture mode: a secret-shaped value anywhere means the data is not acceptable.
+            _finish(db, run, "failed", "secret_shaped_value")
+            return
+        if datetime.now(UTC) - started > RUN_DEADLINE:
+            _finish(db, run, "failed", "deadline_exceeded")
+            return
+        for position, call in enumerate(collection.calls):
+            db.add(
+                CollectionCallRow(
+                    run_id=run.id,
+                    position=position,
+                    operation=call.operation,
+                    target=call.target,
+                    region=call.region,
+                    outcome=call.outcome,
+                    pages=call.pages,
+                    items=call.items,
+                    error_code=call.error_code,
+                    absent=call.absent,
+                )
+            )
+        canonical = json.dumps(
+            [[i.kind, i.natural_key, i.arn, i.name, i.attributes] for i in items],
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        snapshot = Snapshot(
+            run_id=run.id,
+            schema_version=SNAPSHOT_SCHEMA,
+            content_sha256=hashlib.sha256(canonical.encode()).hexdigest(),
+            collected_at=collection.collected_at,
+            counts=counts(items),
+            identity={
+                "account_id": identity.account_id,
+                "role_arn": identity.role_arn,
+                "alias": identity.alias,
+                "regions": list(identity.regions),
+                "synthetic": identity.synthetic,
+            },
+        )
+        db.add(snapshot)
+        db.flush()
+        db.add_all(
+            InventoryItem(
+                snapshot_id=snapshot.id,
+                kind=i.kind,
+                natural_key=i.natural_key,
+                arn=i.arn,
+                name=i.name,
+                attributes=i.attributes,
+            )
+            for i in items
+        )
+        cov = coverage(collection)
+        run.coverage = cov
+        run.collector_version = COLLECTOR_VERSION
+        _finish(db, run, "completed" if cov["complete"] else "partial")
+    except Exception:
+        log.exception("run processing failed", extra={"run_id": str(run.id)})
+        db.rollback()
+        fresh = db.get(AnalysisRun, run.id)
+        if fresh is not None:
+            _finish(db, fresh, "failed", "internal_error")
+
+
+def claim_next(db: DbSession) -> AnalysisRun | None:
+    """Claim the oldest queued run; concurrent workers skip rows another one holds."""
+    run = db.scalar(
+        select(AnalysisRun)
+        .where(AnalysisRun.status == "queued")
+        .order_by(AnalysisRun.requested_at)
+        .limit(1)
+        .with_for_update(skip_locked=True)
+    )
+    if run is None:
+        db.rollback()
+        return None
+    run.status = "running"
+    run.started_at = datetime.now(UTC)
+    db.commit()
+    return run
+
+
+def process_next(db: DbSession, *, secret_key: str) -> uuid.UUID | None:
+    run = claim_next(db)
+    if run is None:
+        return None
+    process(db, run, secret_key=secret_key)
+    return run.id
+
+
+def recover_orphans(db: DbSession) -> int:
+    """At startup, runs left `running` by a previous process can never finish: fail them."""
+    result = db.execute(
+        update(AnalysisRun)
+        .where(AnalysisRun.status == "running")
+        .values(status="failed", failure_reason="worker_restarted", finished_at=datetime.now(UTC))
+    )
+    db.commit()
+    return int(result.rowcount or 0)  # type: ignore[attr-defined]
+
+
+def run_summary(run: AnalysisRun) -> dict[str, Any]:
+    return {"number": run.number, "status": run.status}

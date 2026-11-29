@@ -18,7 +18,7 @@ from app.db_roles import RoleConfigError, provision_app_role
 from app.main import create_app
 from app.services import auth as auth_service
 from app.services import workspaces as workspace_service
-from tests.integration.conftest import PASSWORD
+from tests.integration.conftest import PASSWORD, migration_head
 
 pytestmark = pytest.mark.integration
 
@@ -67,7 +67,10 @@ def test_application_works_as_the_runtime_role(app_engine: Engine, pg_settings: 
     database.dispose()
     with app_engine.connect() as conn:
         assert conn.execute(text("SELECT current_user")).scalar() == ROLE
-        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0002"
+        assert (
+            conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
+            == migration_head()
+        )
 
 
 def _probe_audit_row(conn: Connection) -> None:

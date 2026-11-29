@@ -12,6 +12,7 @@ if one is missed. The matrix grows with every milestone.
 
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass
 from typing import Any
@@ -28,7 +29,7 @@ pytestmark = pytest.mark.integration
 @dataclass(frozen=True)
 class Route:
     method: str
-    path: str  # {t} workspace, {m} target member
+    path: str  # {t} workspace, {m} target member, {a} account, {r} run, {i} inventory item
     permission: Permission
     ok_status: int
     body: dict[str, Any] | None = None
@@ -62,9 +63,45 @@ ROUTES = [
         {"confirm_token": "9999999999." + "0" * 64, "confirm": "target@test.cloudscope.local"},
     ),
     Route("GET", "/api/workspaces/{t}/audit", Permission.AUDIT_READ, 200),
+    # --- M2: scenarios, bundles, accounts, preflight, runs, inventory ---
+    Route("GET", "/api/workspaces/{t}/scenarios", Permission.WORKSPACE_READ, 200),
+    Route("GET", "/api/workspaces/{t}/fixture-bundles", Permission.WORKSPACE_READ, 200),
+    # Authorised callers reach the bundle validator, which rejects `{}`: 422.
+    Route("POST", "/api/workspaces/{t}/fixture-bundles", Permission.ANALYSIS_RUN, 422, {}),
+    Route("GET", "/api/workspaces/{t}/accounts", Permission.WORKSPACE_READ, 200),
+    # The label already exists: 409 proves the permission check passed, nothing is created.
+    Route(
+        "POST",
+        "/api/workspaces/{t}/accounts",
+        Permission.ANALYSIS_RUN,
+        409,
+        {"label": "matrix-account", "scenario_key": "s1-passrole-escalation"},
+    ),
+    Route("GET", "/api/workspaces/{t}/accounts/{a}", Permission.WORKSPACE_READ, 200),
+    Route("POST", "/api/workspaces/{t}/accounts/{a}/preflight", Permission.ANALYSIS_RUN, 200),
+    # A wrong typed account ID: 422, and no run is queued.
+    Route(
+        "POST",
+        "/api/workspaces/{t}/accounts/{a}/runs",
+        Permission.ANALYSIS_RUN,
+        422,
+        {"confirm_account_id": "000000000000"},
+    ),
+    Route("POST", "/api/workspaces/{t}/accounts/{a}/delete-preview", Permission.DATA_DELETE, 200),
+    Route(
+        "DELETE",
+        "/api/workspaces/{t}/accounts/{a}",
+        Permission.DATA_DELETE,
+        409,
+        {"confirm_token": "9999999999." + "0" * 64, "confirm": "111122223333"},
+    ),
+    Route("GET", "/api/workspaces/{t}/runs", Permission.WORKSPACE_READ, 200),
+    Route("GET", "/api/workspaces/{t}/runs/{r}", Permission.WORKSPACE_READ, 200),
+    Route("GET", "/api/workspaces/{t}/runs/{r}/inventory", Permission.WORKSPACE_READ, 200),
+    Route("GET", "/api/workspaces/{t}/runs/{r}/inventory/{i}", Permission.WORKSPACE_READ, 200),
 ]
 
-SNAPSHOT_SUFFIXES = ("", "/members")
+SNAPSHOT_SUFFIXES = ("", "/members", "/accounts", "/runs", "/fixture-bundles")
 MEMBER_ROLES = [role.value for role in WorkspaceRole]
 CALLERS = ["anonymous", "outsider", "other_workspace_owner", *MEMBER_ROLES]
 
@@ -77,6 +114,9 @@ class Scenario:
     workspace_id: str
     target_member_id: str
     world: World
+    account_id: str = ""
+    run_id: str = ""
+    item_id: str = ""
 
 
 @pytest.fixture
@@ -90,13 +130,34 @@ def scenario(world: World) -> Scenario:
         world.add_member(workspace, members[role.value].user, role)
     world.add_member(workspace, target, WorkspaceRole.VIEWER)
     world.workspace("globex", other_owner.user)
-    return Scenario(members, outsider, other_owner, str(workspace.id), str(target.id), world)
+    run = world.fixture_run(
+        members["owner"], workspace.id, "s1-passrole-escalation", "matrix-account"
+    )
+    base = f"/api/workspaces/{workspace.id}"
+    items = members["owner"].get(f"{base}/runs/{run['id']}/inventory").json()["items"]
+    return Scenario(
+        members,
+        outsider,
+        other_owner,
+        str(workspace.id),
+        str(target.id),
+        world,
+        account_id=run["account_id"],
+        run_id=run["id"],
+        item_id=items[0]["id"],
+    )
 
 
 def _call(
     s: Scenario, caller: str, route: Route, workspace_id: str | None = None
 ) -> httpx.Response:
-    path = route.path.format(t=workspace_id or s.workspace_id, m=s.target_member_id)
+    path = route.path.format(
+        t=workspace_id or s.workspace_id,
+        m=s.target_member_id,
+        a=s.account_id,
+        r=s.run_id,
+        i=s.item_id,
+    )
     kwargs: dict[str, Any] = {"json": route.body, "headers": {}}
     if caller == "anonymous":
         resp: httpx.Response = s.world.client().request(route.method, path, **kwargs)
@@ -162,7 +223,14 @@ def test_removed_member_loses_access_immediately(scenario: Scenario) -> None:
 
 def test_every_workspace_route_is_in_matrix(scenario: Scenario) -> None:
     covered = {
-        (r.method, r.path.replace("{t}", "{workspace_id}").replace("{m}", "{user_id}"))
+        (
+            r.method,
+            r.path.replace("{t}", "{workspace_id}")
+            .replace("{m}", "{user_id}")
+            .replace("{a}", "{account_id}")
+            .replace("{r}", "{run_id}")
+            .replace("{i}", "{item_id}"),
+        )
         for r in ROUTES
     }
     # The OpenAPI schema lists every mounted operation regardless of router nesting.
@@ -192,8 +260,6 @@ def test_every_route_requires_authentication(scenario: Scenario) -> None:
         for method in operations:
             if (method.upper(), path) in public:
                 continue
-            concrete = path.replace("{workspace_id}", str(uuid.uuid4())).replace(
-                "{user_id}", str(uuid.uuid4())
-            )
+            concrete = re.sub("[{][a-z_]+[}]", lambda _: str(uuid.uuid4()), path)
             resp = anon.request(method.upper(), concrete, json={})
             assert resp.status_code == 401, f"{method.upper()} {path} -> {resp.status_code}"

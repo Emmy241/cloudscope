@@ -81,3 +81,65 @@ test("the deployment reports read-only with AWS mode disabled", async ({ request
   const caps = await (await request.get("/api/capabilities")).json();
   expect(caps).toEqual({ read_only: true, default_mode: "fixture", aws_mode: "disabled" });
 });
+
+async function signIn(page: import("@playwright/test").Page) {
+  await page.goto("/");
+  await page.getByLabel(/Email/).fill(EMAIL);
+  await page.getByLabel(/Password/).fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+}
+
+async function analyse(page: import("@playwright/test").Page, scenario: string, label: string) {
+  await page.getByRole("link", { name: "Accounts", exact: true }).click();
+  const form = page.getByRole("form", { name: "Register account" });
+  await form.getByLabel(/Label/).fill(label);
+  await form.getByLabel("Scenario").selectOption({ value: `scenario:${scenario}` });
+  await form.getByRole("button", { name: "Register account" }).click();
+  const card = page
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("heading", { name: label }) });
+  await expect(card.getByText("Preflight needed")).toBeVisible();
+
+  // Identity before collection: preflight, then the typed account ID.
+  await card.getByRole("button", { name: "Analyse…" }).click();
+  await card.getByRole("button", { name: "Run preflight" }).click();
+  const start = card.getByRole("form", { name: "Start read-only analysis" });
+  await expect(start.getByText("Identity confirmed")).toBeVisible();
+  await expect(start.getByText("arn:aws:iam::111122223333:role/CloudScopeReadOnly")).toBeVisible();
+  await expect(start.getByRole("button", { name: "Start analysis" })).toBeDisabled();
+  await start.getByLabel(/to start a read-only analysis/).fill("111122223333");
+  await start.getByRole("button", { name: "Start analysis" }).click();
+  await card.getByRole("link", { name: "Follow its progress" }).click();
+}
+
+test("register a synthetic account, preflight, run, and browse the inventory", async ({ page }) => {
+  await signIn(page);
+  const label = `s1-${Date.now().toString(36)}`;
+  await analyse(page, "s1-passrole-escalation", label);
+  // The in-process worker picks the run up; reload until it finishes.
+  await expect(async () => {
+    await page.reload();
+    await expect(page.getByText("Completed").first()).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
+  await expect(page.getByText("Fixture (synthetic, offline)")).toBeVisible();
+  await expect(page.getByText(/25 of 25 calls answered/)).toBeVisible();
+
+  await page.getByRole("link", { name: "user: 2" }).click();
+  await expect(page.getByRole("heading", { name: "Inventory" })).toBeVisible();
+  await page.getByRole("button", { name: "dev-alice" }).click();
+  const detail = page.getByRole("region", { name: "Details of dev-alice" });
+  await expect(detail.getByText("lambda-deploy")).toBeVisible();
+});
+
+test("a partial run lists denied and throttled calls instead of passing them", async ({ page }) => {
+  await signIn(page);
+  await analyse(page, "s5-partial-coverage", `s5-${Date.now().toString(36)}`);
+  await expect(async () => {
+    await page.reload();
+    await expect(page.getByText("Partial: coverage gaps")).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
+  const gaps = page.getByRole("table", { name: /Collection errors/ });
+  await expect(gaps.getByText("AccessDenied").first()).toBeVisible();
+  await expect(gaps.getByText("Throttling")).toBeVisible();
+});

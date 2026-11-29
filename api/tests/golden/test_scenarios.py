@@ -1,0 +1,98 @@
+"""Golden scenarios (PLAN §1.9): each bundle, through the real collector and normaliser, must
+produce exactly its committed expected.json. Bundles must also be current with the builder.
+
+Regenerating is deliberate: `uv run python -m fixtures.build_scenarios --write`, then review
+the diff of bundle.json and expected.json in the PR.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from app.collector.collect import collect, coverage
+from app.collector.fixture.api import FixtureCloudApi
+from app.collector.fixture.bundle import validate_bytes
+from app.domain.inventory.normalise import counts, key_hasher, normalise, secret_hits
+from fixtures import build_scenarios
+
+SCENARIOS = Path(__file__).parents[2] / "fixtures" / "scenarios"
+NAMES = sorted(p.name for p in SCENARIOS.iterdir() if p.is_dir())
+
+
+def _run(name: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    bundle = validate_bytes((SCENARIOS / name / "bundle.json").read_bytes())
+    collection = collect(FixtureCloudApi(bundle), lambda: datetime(2026, 11, 29, tzinfo=UTC))
+    items = normalise(collection, key_hasher("golden-" + "k" * 40))
+    assert secret_hits(items) == []
+    cov = coverage(collection)
+    actual = {
+        "scenario": name,
+        "status": "completed" if cov["complete"] else "partial",
+        "inventory": counts(items),
+        "coverage": cov,
+    }
+    expected = json.loads((SCENARIOS / name / "expected.json").read_text(encoding="utf-8"))
+    return actual, expected
+
+
+def test_all_six_scenarios_exist() -> None:
+    assert sorted(build_scenarios.SCENARIOS) == NAMES
+    assert len(NAMES) == 6
+
+
+def test_bundles_are_current_with_the_builder() -> None:
+    assert build_scenarios.main([]) == 0
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_scenario_matches_its_golden_file(name: str) -> None:
+    actual, expected = _run(name)
+    assert actual == expected
+
+
+def test_s5_is_partial_with_the_denied_and_throttled_calls_listed() -> None:
+    actual, _ = _run("s5-partial-coverage")
+    assert actual["status"] == "partial"
+    gaps = {(g["operation"], g["outcome"], g["code"]) for g in actual["coverage"]["gaps"]}
+    assert ("s3:GetBucketPolicy", "denied", "AccessDenied") in gaps
+    assert ("cloudtrail:GetEventSelectors", "throttled", "Throttling") in gaps
+
+
+def test_s5_marks_the_denied_bucket_data_as_unknown_not_absent() -> None:
+    bundle = validate_bytes((SCENARIOS / "s5-partial-coverage" / "bundle.json").read_bytes())
+    items = normalise(
+        collect(FixtureCloudApi(bundle), lambda: datetime.now(UTC)), key_hasher("x" * 40)
+    )
+    bucket = next(i for i in items if i.kind == "bucket" and i.name == "customer-exports")
+    assert bucket.attributes["policy"] is None
+    assert bucket.attributes["policy_is_public"] is None  # unknown, not "not public"
+    assert "s3:GetBucketPolicy" in bucket.attributes["gaps"]
+    trail = next(i for i in items if i.kind == "trail")
+    assert trail.attributes["management_events"] is None
+
+
+def test_sensitive_tag_is_the_only_tag_kept() -> None:
+    bundle = validate_bytes((SCENARIOS / "s2-external-trust" / "bundle.json").read_bytes())
+    items = normalise(
+        collect(FixtureCloudApi(bundle), lambda: datetime.now(UTC)), key_hasher("x" * 40)
+    )
+    exports = next(i for i in items if i.kind == "bucket" and i.name == "customer-exports")
+    assert exports.attributes["sensitive"] is True
+    assert "team" not in json.dumps(exports.attributes) and "data" not in exports.attributes
+
+
+def test_full_access_key_ids_are_never_in_inventory() -> None:
+    for name in NAMES:
+        raw = (SCENARIOS / name / "bundle.json").read_text(encoding="utf-8")
+        bundle = validate_bytes(raw.encode())
+        items = normalise(
+            collect(FixtureCloudApi(bundle), lambda: datetime.now(UTC)), key_hasher("x" * 40)
+        )
+        text = json.dumps([[i.natural_key, i.name, i.attributes] for i in items])
+        for key_id in ("AKIAOPSBOB111EXAMPLE", "AKIACILEGACY1EXAMPLE"):
+            assert key_id not in text

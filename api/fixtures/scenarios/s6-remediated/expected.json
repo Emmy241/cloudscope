@@ -1,0 +1,24 @@
+{
+ "scenario": "s6-remediated",
+ "status": "completed",
+ "inventory": {
+  "access_key": 2,
+  "account_bpa": 1,
+  "bucket": 3,
+  "group": 2,
+  "inline_policy": 3,
+  "managed_policy": 3,
+  "password_policy": 1,
+  "role": 4,
+  "trail": 1,
+  "user": 3
+ },
+ "coverage": {
+  "calls": 34,
+  "by_outcome": {
+   "ok": 34
+  },
+  "complete": true,
+  "gaps": []
+ }
+}

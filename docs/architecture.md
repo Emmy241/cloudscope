@@ -35,6 +35,21 @@ Non-root images, a read-only root filesystem with a `tmpfs` at `/tmp`, `cap_drop
 
 Preview (`POST …/delete-preview`) returns the impact and an HMAC token bound to the user, action, resource, impact hash and a 5-minute expiry. Confirm (`DELETE …` with the token and the typed value) recomputes the impact, so a stale preview is refused with 409. The deletion and its audit row commit together.
 
+## Collection and inventory (M2)
+
+```
+account (fixture) -> preflight (identity from the bundle, 10 min) -> typed account ID -> run (queued)
+worker thread: claim (SKIP LOCKED) -> FixtureCloudApi(validated bundle) -> collector -> normaliser
+            -> secret scan -> collection_calls + snapshot + inventory_items -> completed | partial | failed
+```
+
+* **`CloudApi`** (`app/collector/base.py`) is the one interface for fixture mode and, from M3, AWS mode (ADR-006). `FixtureCloudApi` replays a validated bundle; a call it did not record raises `NotRecordedInFixture`, which is a coverage gap.
+* **Allowlist.** `app/collector/operations.py` is the complete list of operations: Get/List/Describe only.
+* **Collector.** `app/collector/collect.py` makes one bounded pass. Targets are discovered only from earlier answers. Each call ends `ok` (including "absent" codes such as `NoSuchBucketPolicy`), `denied`, `throttled`, `truncated` (page cap) or `error`.
+* **Normaliser.** `app/domain/inventory/normalise.py` copies an explicit field allowlist per kind into strict models. It keeps access keys as last 4 plus an HMAC, keeps only the `cloudscope:sensitive` tag, and records `gaps` for each bucket, trail, access key, password policy and account Block Public Access item.
+* **Bundles.** `app/collector/fixture/bundle.py` validates every bundle (built-in and uploaded): size, NUL, depth before parsing, closed schema, the operation allowlist, caps, and the secret-shape scan. The upload route streams the body with a size cap; nginx allows 6 MB on that route only.
+* **Runs** (`app/services/runs.py`, `app/worker.py`). There is one active run per account (partial unique index), and starts are rate-limited per workspace. A run has a 10-minute deadline, and runs left `running` by a crash become `failed` / `worker_restarted`.
+
 ## Probes
 
 | Route | Purpose |
