@@ -61,13 +61,43 @@ def test_denied_throttled_absent_and_unknown_codes() -> None:
 
 def test_page_cap_truncates_and_is_flagged(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(collect_mod, "MAX_PAGES", 3)
-    api = FakeApi({("s3:ListBuckets", None): [{"Buckets": [{"Name": f"b{i}"}]} for i in range(10)]})
+    pages = [{"Buckets": [{"Name": f"b{i}"}], "ContinuationToken": f"t{i}"} for i in range(10)]
+    pages[-1].pop("ContinuationToken")
+    api = FakeApi({("s3:ListBuckets", None): pages})
     collection = collect(api, lambda: NOW)
     record = next(c for c in collection.calls if c.operation == "s3:ListBuckets")
     assert (record.outcome, record.pages) == ("truncated", 3)
     # Only buckets from the pages actually kept are visited.
     visited = {t for op, t in api.calls if op == "s3:GetBucketAcl"}
     assert visited == {"b0", "b1", "b2"}
+
+
+def test_exactly_the_cap_with_no_more_pages_is_not_truncated(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(collect_mod, "MAX_PAGES", 2)
+    pages = [{"UserDetailList": [], "IsTruncated": True, "Marker": "m"}, {"UserDetailList": []}]
+    api = FakeApi({("iam:GetAccountAuthorizationDetails", None): pages})
+    record = next(
+        c
+        for c in collect(api, lambda: NOW).calls
+        if c.operation == "iam:GetAccountAuthorizationDetails"
+    )
+    assert (record.outcome, record.pages) == ("ok", 2)
+
+
+def test_the_cap_never_requests_a_page_beyond_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(collect_mod, "MAX_PAGES", 2)
+    pulled: list[int] = []
+
+    def endless() -> Iterator[dict[str, Any]]:
+        for i in range(100):
+            pulled.append(i)
+            yield {"Buckets": [], "ContinuationToken": str(i)}
+
+    api = FakeApi({("s3:ListBuckets", None): endless()})
+    collect(api, lambda: NOW)
+    assert pulled == [0, 1]
 
 
 def test_a_failed_parent_call_leaves_children_uncollected() -> None:
@@ -169,3 +199,17 @@ def test_normaliser_copies_only_allowlisted_fields() -> None:
 
 def test_key_hash_is_keyed() -> None:
     assert key_hasher("a" * 40)("AKIAXX") != key_hasher("b" * 40)("AKIAXX")
+
+
+def test_aws_mode_redacts_secret_shaped_metadata_in_place() -> None:
+    from app.domain.inventory.normalise import Item
+    from app.services.runs import _redact
+
+    key = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"  # gitleaks:allow (AWS docs example)
+    leaked = f"note: aws_secret_access_key={key}"
+    items = [Item("role", "arn:r", "arn:r", "r", {"description": leaked, "nested": [leaked]})]
+    redacted, count = _redact(items)
+    assert count == 2
+    text = repr(redacted[0].attributes)
+    assert "wJalrXUtnFEMI" not in text and "[REDACTED:aws_secret_access_key]" in text
+    assert redacted[0].natural_key == "arn:r"

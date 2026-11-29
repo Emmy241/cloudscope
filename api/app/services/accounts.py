@@ -8,7 +8,9 @@ what the source says, which a run then has to match (PLAN §1.5).
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
+import re
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -18,6 +20,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DbSession
 
 from app import audit
+from app.collector.aws.api import AwsReadOnlyApi, SessionFactory, default_session_factory
+from app.collector.aws.session import ALLOWED_REGIONS
+from app.collector.base import CallFailedError
 from app.collector.fixture.bundle import Bundle, BundleError, validate, validate_bytes
 from app.models import (
     AnalysisRun,
@@ -209,36 +214,49 @@ def latest_preflight(db: DbSession, account_id: uuid.UUID) -> PreflightCheck | N
 
 
 def preflight(
-    db: DbSession, *, actor: User, account: CloudAccount, now: datetime | None = None
+    db: DbSession,
+    *,
+    actor: User,
+    account: CloudAccount,
+    secret_key: str = "",
+    aws_enabled: bool = False,
+    now: datetime | None = None,
 ) -> PreflightCheck:
-    """Resolve the identity CloudScope would act as, before any collection. In fixture mode
-    the identity is the bundle's synthetic one."""
+    """Resolve the identity CloudScope would act as, before any collection: the bundle's
+    synthetic identity in fixture mode, AssumeRole + GetCallerIdentity in AWS mode."""
     now = now or datetime.now(UTC)
-    try:
-        bundle = bundle_for(db, account)
-        status = "ok" if bundle.account_id == account.aws_account_id else "mismatch"
-        check = PreflightCheck(
-            account_id=account.id,
-            status=status,
-            caller_account_id=bundle.account_id,
-            caller_arn=bundle.role_arn,
-            alias=bundle.alias,
-            regions=list(bundle.regions),
-            synthetic=True,
-            checked_by=actor.id,
-            checked_at=now,
-            expires_at=now + PREFLIGHT_TTL,
-        )
-    except BundleError:
-        check = PreflightCheck(
-            account_id=account.id,
-            status="failed",
-            regions=[],
-            synthetic=True,
-            checked_by=actor.id,
-            checked_at=now,
-            expires_at=now,
-        )
+    check = PreflightCheck(
+        account_id=account.id,
+        status="failed",
+        regions=list(account.regions),
+        synthetic=account.mode == "fixture",
+        checked_by=actor.id,
+        checked_at=now,
+        expires_at=now,
+    )
+    if account.mode == "fixture":
+        try:
+            bundle = bundle_for(db, account)
+            check.status = "ok" if bundle.account_id == account.aws_account_id else "mismatch"
+            check.caller_account_id = bundle.account_id
+            check.caller_arn = bundle.role_arn
+            check.alias = bundle.alias
+            check.regions = list(bundle.regions)
+            check.expires_at = now + PREFLIGHT_TTL
+        except BundleError:
+            check.error_code = "BundleInvalid"
+    elif not aws_enabled:
+        check.error_code = "AwsModeDisabled"
+    else:
+        try:
+            identity = aws_api_for(account, secret_key, "cloudscope-preflight").identity()
+            check.status = "ok" if identity.account_id == account.aws_account_id else "mismatch"
+            check.caller_account_id = identity.account_id
+            check.caller_arn = identity.role_arn
+            check.alias = identity.alias
+            check.expires_at = now + PREFLIGHT_TTL
+        except CallFailedError as exc:
+            check.error_code = exc.code
     db.add(check)
     audit.record(
         db,
@@ -247,10 +265,128 @@ def preflight(
         workspace_id=account.workspace_id,
         resource_type="cloud_account",
         resource_id=account.id,
-        details={"status": check.status, "caller_account_id": check.caller_account_id},
+        details={
+            "status": check.status,
+            "caller_account_id": check.caller_account_id,
+            "error_code": check.error_code,
+        },
     )
     db.commit()
     return check
+
+
+# --- AWS mode (ADR-005) --------------------------------------------------------------------
+
+ROLE_ARN = re.compile(r"^arn:aws:iam::(\d{12}):role/[\w+=,.@/-]{1,512}$")
+
+
+class AwsModeDisabledError(Exception):
+    pass
+
+
+class InvalidAwsAccountError(Exception):
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+def external_id_for(secret_key: str, account_id: uuid.UUID) -> str:
+    """The ExternalId for an account's trust policy. Derived, never stored: AssumeRole needs
+    the full value on every run, so it is recomputed from the server secret (ADR-005)."""
+    mac = hmac.new(secret_key.encode(), b"external-id:" + str(account_id).encode(), "sha256")
+    return "cloudscope-" + mac.hexdigest()[:48]
+
+
+def trust_policy_for(source_account: str, external_id: str) -> dict[str, Any]:
+    return {
+        "Version": "2012-10-17",
+        "Statement": [
+            {
+                "Effect": "Allow",
+                "Principal": {"AWS": f"arn:aws:iam::{source_account}:root"},
+                "Action": "sts:AssumeRole",
+                "Condition": {"StringEquals": {"sts:ExternalId": external_id}},
+            }
+        ],
+    }
+
+
+# Indirection so tests can substitute a Stubber-backed session factory.
+AWS_SESSION_FACTORY: SessionFactory = default_session_factory
+
+
+def aws_api_for(account: CloudAccount, secret_key: str, session_name: str) -> AwsReadOnlyApi:
+    if account.role_arn is None:
+        raise CallFailedError("RoleArnMissing")
+    return AwsReadOnlyApi(
+        role_arn=account.role_arn,
+        external_id=external_id_for(secret_key, account.id),
+        regions=tuple(account.regions),
+        session_name=session_name,
+        session_factory=AWS_SESSION_FACTORY,
+    )
+
+
+def register_aws_account(
+    db: DbSession,
+    *,
+    actor: User,
+    workspace: Workspace,
+    label: str,
+    role_arn: str,
+    regions: list[str],
+    aws_enabled: bool,
+    allowed_account_ids: frozenset[str],
+    secret_key: str,
+) -> tuple[CloudAccount, str]:
+    """Returns the account and its ExternalId (shown to the user once, for the trust policy)."""
+    if not aws_enabled:
+        raise AwsModeDisabledError
+    match = ROLE_ARN.fullmatch(role_arn)
+    if match is None:
+        raise InvalidAwsAccountError(
+            "Role ARN must look like arn:aws:iam::<12 digits>:role/<name>."
+        )
+    aws_account_id = match.group(1)
+    if aws_account_id not in allowed_account_ids:
+        raise InvalidAwsAccountError(
+            "This AWS account is not on the operator's allowlist "
+            "(CLOUDSCOPE_ALLOWED_AWS_ACCOUNT_IDS)."
+        )
+    if not 1 <= len(regions) <= 4 or len(set(regions)) != len(regions):
+        raise InvalidAwsAccountError("Choose between one and four distinct regions.")
+    if any(r not in ALLOWED_REGIONS for r in regions):
+        raise InvalidAwsAccountError("A region is not on the supported list.")
+    account_id = uuid.uuid4()
+    external_id = external_id_for(secret_key, account_id)
+    account = CloudAccount(
+        id=account_id,
+        workspace_id=workspace.id,
+        label=label,
+        mode="aws",
+        aws_account_id=aws_account_id,
+        role_arn=role_arn,
+        regions=regions,
+        external_id_last4=external_id[-4:],
+        created_by=actor.id,
+    )
+    db.add(account)
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise ConflictError("An account with this label already exists.") from None
+    audit.record(
+        db,
+        action="account.register",
+        actor_id=actor.id,
+        workspace_id=workspace.id,
+        resource_type="cloud_account",
+        resource_id=account.id,
+        details={"mode": "aws", "aws_account_id": aws_account_id, "regions": regions},
+    )
+    db.commit()
+    return account, external_id
 
 
 # --- removal (ADR-009) ---------------------------------------------------------------------

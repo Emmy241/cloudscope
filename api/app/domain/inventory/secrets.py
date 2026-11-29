@@ -85,3 +85,32 @@ def scan(value: Any, path: str = "", _depth: int = 0) -> Iterator[SecretHit]:
     elif isinstance(value, list):
         for index, item in enumerate(value):
             yield from scan(item, f"{path}/{index}", _depth + 1)
+
+
+def redact_secrets(value: Any, _depth: int = 0) -> tuple[Any, int]:
+    """AWS mode (PLAN §1.10): cloud metadata is free text we cannot reject wholesale, so each
+    secret-shaped substring is replaced with `[REDACTED:<kind>]`. Returns (value, count)."""
+    if _depth > _MAX_DEPTH:
+        return "[REDACTED:too_deep]", 1
+    if isinstance(value, str):
+        count = 0
+        for kind, pattern in _PATTERNS:
+            value, n = pattern.subn(f"[REDACTED:{kind}]", value)
+            count += n
+        return value, count
+    if isinstance(value, dict):
+        total = 0
+        out: dict[str, Any] = {}
+        for key, item in value.items():
+            out[key], n = redact_secrets(item, _depth + 1)
+            total += n
+        return out, total
+    if isinstance(value, list):
+        total = 0
+        items = []
+        for item in value:
+            redacted, n = redact_secrets(item, _depth + 1)
+            items.append(redacted)
+            total += n
+        return items, total
+    return value, 0

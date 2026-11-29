@@ -50,6 +50,21 @@ worker thread: claim (SKIP LOCKED) -> FixtureCloudApi(validated bundle) -> colle
 * **Bundles.** `app/collector/fixture/bundle.py` validates every bundle (built-in and uploaded): size, NUL, depth before parsing, closed schema, the operation allowlist, caps, and the secret-shape scan. The upload route streams the body with a size cap; nginx allows 6 MB on that route only.
 * **Runs** (`app/services/runs.py`, `app/worker.py`). There is one active run per account (partial unique index), and starts are rate-limited per workspace. A run has a 10-minute deadline, and runs left `running` by a crash become `failed` / `worker_restarted`.
 
+## AWS read-only adapter (M3)
+
+```
+source session (operator profile; may only call sts:AssumeRole, sts:GetCallerIdentity)
+  -> AssumeRole(RoleArn, ExternalId=HMAC(secret, account), DurationSeconds=900, Policy=read-only)
+  -> assumed-role session (may only call the allowlist + GetCallerIdentity; no further AssumeRole)
+  -> GetCallerIdentity + ListAccountAliases = preflight identity
+  -> the same collector and normaliser as fixture mode
+```
+
+* **Policy.** `app/collector/aws/policy.py` generates the read-only policy from `operations.py`. It maps API operations to IAM actions where they differ (`ListBuckets` → `s3:ListAllMyBuckets`, and so on) and logical names to botocore names where they differ (bucket-level `GetPublicAccessBlock`).
+* **Session.** `app/collector/aws/session.py` registers the allowlist guard on `before-parameter-build` and `before-call`. Clients come from a factory with a static service and region list, fixed retries and timeouts, and no endpoint or config parameter.
+* **Adapter.** `app/collector/aws/api.py` maps each operation to a paginated or single call. Response metadata is dropped, and errors become `CallFailedError(code)` with the message never kept. Credentials exist only in the adapter object.
+* **Tests.** `tests/aws_support.py` turns each scenario bundle into Stubber responses in the collector's exact call order.
+
 ## Probes
 
 | Route | Purpose |

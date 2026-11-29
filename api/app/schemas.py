@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
@@ -157,8 +157,15 @@ class BundleOut(BaseModel):
 
 class AccountCreate(StrictModel):
     label: Label
+    mode: Literal["fixture", "aws"] = "fixture"
+    # fixture mode: exactly one of these
     scenario_key: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9-]{1,63}$")
     fixture_bundle_id: uuid.UUID | None = None
+    # AWS mode: the role CloudScope assumes, and up to four regions
+    role_arn: str | None = Field(default=None, max_length=600)
+    regions: list[Annotated[str, StringConstraints(pattern=r"^[a-z]{2}-[a-z]+-\d$")]] | None = (
+        Field(default=None, max_length=4)
+    )
 
 
 class PreflightOut(BaseModel):
@@ -170,6 +177,7 @@ class PreflightOut(BaseModel):
     alias: str | None
     regions: list[str]
     synthetic: bool
+    error_code: str | None = None
     checked_at: datetime
     expires_at: datetime
 
@@ -190,10 +198,18 @@ class AccountOut(BaseModel):
     role_arn: str | None
     regions: list[str]
     source: str
+    external_id_last4: str | None = None
     created_at: datetime
     health: str = Field(description="ready | preflight_required | preflight_failed")
     preflight: PreflightOut | None
     latest_run: RunSummaryOut | None
+
+
+class AccountCreatedOut(AccountOut):
+    """Only the registration response carries the ExternalId and trust policy (shown once)."""
+
+    external_id: str | None = None
+    trust_policy: dict[str, Any] | None = None
 
 
 class RunStart(StrictModel):

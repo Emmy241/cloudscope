@@ -191,6 +191,7 @@ export interface Preflight {
   alias: string | null;
   regions: string[];
   synthetic: boolean;
+  error_code: string | null;
   checked_at: string;
   expires_at: string;
 }
@@ -213,10 +214,17 @@ export interface CloudAccount {
   role_arn: string | null;
   regions: string[];
   source: string;
+  external_id_last4: string | null;
   created_at: string;
   health: "ready" | "preflight_required" | "preflight_failed";
   preflight: Preflight | null;
   latest_run: RunSummary | null;
+}
+
+/** Only the registration response carries these (shown once). */
+export interface CloudAccountCreated extends CloudAccount {
+  external_id: string | null;
+  trust_policy: Record<string, unknown> | null;
 }
 
 export interface Coverage {

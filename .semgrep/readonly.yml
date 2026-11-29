@@ -12,6 +12,8 @@ rules:
     paths:
       exclude:
         - "api/app/collector/aws/"
+        # Tests drive the adapter through botocore's Stubber (no network, no credentials).
+        - "api/tests/"
 
   - id: cloudscope-aws-write-call
     languages: [python]
@@ -54,6 +56,10 @@ rules:
     severity: ERROR
     message: endpoint_url= could point collection at an arbitrary host (SSRF, T13).
     pattern: $F(..., endpoint_url=$V, ...)
+    paths:
+      exclude:
+        # test_readonly_guard.py passes endpoint_url on purpose, to prove it is refused.
+        - "api/tests/"
 
   - id: cloudscope-no-boto3-resource
     languages: [python]

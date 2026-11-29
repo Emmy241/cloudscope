@@ -30,7 +30,7 @@ const ACCOUNT = {
   preflight: null,
   latest_run: null,
 };
-const PREFLIGHT = {
+const PREFLIGHT: Record<string, unknown> & { caller_arn: string } = {
   id: "p1",
   status: "ok",
   caller_account_id: "111122223333",
@@ -330,5 +330,70 @@ describe("inventory", () => {
     const detail = within(screen.getByRole("region", { name: "Details of customer-exports" }));
     expect(detail.getByText(/unknown, not absent/)).toBeInTheDocument();
     expect(detail.getAllByText("unknown").length).toBeGreaterThan(0);
+  });
+});
+
+describe("aws mode", () => {
+  it("explains that the operator has disabled AWS mode", async () => {
+    renderAt("/accounts");
+    expect(await screen.findByText(/AWS mode is disabled by the operator/)).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Register AWS account" })).toBeNull();
+  });
+
+  it("registers an AWS role and shows the ExternalId and trust policy once", async () => {
+    routes["GET /api/capabilities"] = () => ({
+      status: 200,
+      body: { read_only: true, default_mode: "fixture", aws_mode: "enabled" },
+    });
+    const externalId = "cloudscope-" + "a".repeat(48);
+    routes["POST /api/workspaces/w1/accounts"] = () => ({
+      status: 201,
+      body: {
+        ...ACCOUNT,
+        id: "a2",
+        label: "prod-read",
+        mode: "aws",
+        source: "aws",
+        external_id_last4: "aaaa",
+        external_id: externalId,
+        trust_policy: {
+          Statement: [{ Condition: { StringEquals: { "sts:ExternalId": externalId } } }],
+        },
+      },
+    });
+    renderAt("/accounts");
+    const user = userEvent.setup();
+    const form = within(await screen.findByRole("form", { name: "Register AWS account" }));
+    await user.type(form.getByLabelText(/Label/), "prod-read");
+    await user.type(form.getByLabelText(/Role ARN/), ACCOUNT.role_arn);
+    await user.click(form.getByRole("button", { name: "Register AWS account" }));
+    const shown = within(
+      await screen.findByRole("region", { name: "Trust policy for the new role" }),
+    );
+    expect(shown.getByText(/shown once/)).toBeInTheDocument();
+    expect(shown.getByText(externalId)).toBeInTheDocument();
+    expect(sent("POST /api/workspaces/w1/accounts")).toEqual({
+      label: "prod-read",
+      mode: "aws",
+      role_arn: ACCOUNT.role_arn,
+      regions: ["eu-west-1"],
+    });
+    await user.click(shown.getByRole("button", { name: "I have copied it" }));
+    expect(screen.queryByText(externalId)).toBeNull();
+  });
+
+  it("shows a failed preflight with its AWS error code", async () => {
+    routes["POST /api/workspaces/w1/accounts/a1/preflight"] = () => ({
+      status: 200,
+      body: { ...PREFLIGHT, status: "failed", synthetic: false, error_code: "AccessDenied" },
+    });
+    renderAt("/accounts");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Analyse…" }));
+    await user.click(screen.getByRole("button", { name: "Run preflight" }));
+    const form = within(await screen.findByRole("form", { name: "Start read-only analysis" }));
+    expect(form.getByText("Preflight failed")).toBeInTheDocument();
+    expect(form.getByText("(AccessDenied)")).toBeInTheDocument();
+    expect(form.queryByRole("button", { name: "Start analysis" })).toBeNull();
   });
 });
