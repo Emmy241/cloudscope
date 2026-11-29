@@ -35,7 +35,10 @@ def q(url: str, params: dict[str, Any]) -> str:
 
 
 def _expected(name: str) -> dict[str, Any]:
-    return json.loads((SCENARIOS / name / "expected.json").read_text(encoding="utf-8"))
+    data: dict[str, Any] = json.loads(
+        (SCENARIOS / name / "expected.json").read_text(encoding="utf-8")
+    )
+    return data
 
 
 @pytest.mark.parametrize(

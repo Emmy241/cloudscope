@@ -300,7 +300,9 @@ def test_cs_iam_001_not_assessed_when_gaad_denied() -> None:
 # --- CS-IAM-002 ------------------------------------------------------------------------------
 
 
-def _passrole_view(dev_policy: dict[str, Any] | None, service: str = "lambda.amazonaws.com"):
+def _passrole_view(
+    dev_policy: dict[str, Any] | None, service: str = "lambda.amazonaws.com"
+) -> InventoryView:
     return view(
         managed(ADMIN, doc(allow("*"))),
         role("ops", trust({"Service": service}), [ADMIN]),
@@ -536,7 +538,9 @@ def test_cs_log_001_good_trail_passes() -> None:
     ],
 )
 def test_cs_log_001_each_requirement_is_checked(field: str, text: str) -> None:
-    v = view(trail(**{field: False}))
+    failing = trail()
+    failing.attributes[field] = False
+    v = view(failing)
     result = only(InsufficientTrail(), v, "account")
     assert result.outcome == "finding" and result.finding is not None
     assert text in result.finding.facts[0]["text"]
