@@ -107,6 +107,10 @@ ROUTES = [
     # --- M5: attack paths ---
     Route("GET", "/api/workspaces/{t}/runs/{r}/attack-paths", Permission.WORKSPACE_READ, 200),
     Route("GET", "/api/workspaces/{t}/runs/{r}/attack-paths/{p}", Permission.WORKSPACE_READ, 200),
+    # --- M6: comparison and reports ---
+    # Comparing a run with itself: 422 proves the permission check passed.
+    Route("GET", "/api/workspaces/{t}/runs/{r}/compare?base={r}", Permission.WORKSPACE_READ, 422),
+    Route("GET", "/api/workspaces/{t}/runs/{r}/report?format=md", Permission.WORKSPACE_READ, 200),
 ]
 
 SNAPSHOT_SUFFIXES = ("", "/members", "/accounts", "/runs", "/fixture-bundles")
@@ -241,7 +245,8 @@ def test_every_workspace_route_is_in_matrix(scenario: Scenario) -> None:
     covered = {
         (
             r.method,
-            r.path.replace("{t}", "{workspace_id}")
+            r.path.split("?")[0]
+            .replace("{t}", "{workspace_id}")
             .replace("{m}", "{user_id}")
             .replace("{a}", "{account_id}")
             .replace("{r}", "{run_id}")

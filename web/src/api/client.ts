@@ -449,3 +449,39 @@ export function formatTimestamp(iso: string): string {
     timeZoneName: "short",
   });
 }
+
+export interface ComparedFinding {
+  rule_id: string;
+  subject?: string;
+  title?: string;
+  severity?: string;
+  fingerprint?: string;
+  why?: string;
+  base_outcome?: string;
+}
+
+export interface InventoryChange {
+  kind: string;
+  key: string;
+  name: string;
+  fields?: string[];
+}
+
+export interface ComparedPath {
+  summary: string;
+  fingerprint: string;
+}
+
+export interface Comparison {
+  base: { run_id: string; number: number; collected_at: string | null };
+  current: { run_id: string; number: number; collected_at: string | null };
+  warnings: string[];
+  findings: Record<"new" | "persisting" | "resolved" | "not_reassessed", ComparedFinding[]>;
+  inventory: Record<string, InventoryChange[]>;
+  paths: Record<"new" | "persisting" | "resolved", ComparedPath[]>;
+  counts: {
+    findings: Record<string, number>;
+    inventory: Record<string, number>;
+    paths: Record<string, number>;
+  };
+}

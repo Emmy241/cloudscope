@@ -1,6 +1,14 @@
 # Limitations
 
-Updated every milestone. At M5:
+Updated every milestone. At M6:
+
+* **Comparison works across CloudScope account registrations of the same AWS account ID.** In the demo, s1 to s6 are separate fixture registrations of account 111122223333, so the comparison warns "different data sources". Runs of different AWS accounts are refused.
+* **`resolved` means "assessed again and not found".** A finding whose subject no longer exists is also `resolved`, with that reason. When the current run could not answer, the item is `not_reassessed`.
+* **Inventory changes cover principals and policy documents only.** Bucket and trail setting changes show up through the findings they affect.
+* **Reports are generated on request from stored rows and are not stored.** Each export writes a `report.exported` audit row (format, comparison, redaction count).
+* **Markdown reports escape all punctuation in stored text**, so ARNs read as `arn:aws:iam::…` with backslashes in the raw file. Rendered Markdown shows them normally.
+
+At M5:
 
 * **Console sign-in is assumed, not observed.** Login profiles are never collected (PLAN §1.9), so a user without an active access key is an *assumed* entry point. Such paths are capped at medium confidence and say so.
 * **Paths do not apply SCPs, RCPs or permission boundaries as pruning.** Edges inherit the evaluator's assumptions (ADR-007) and lower confidence instead.

@@ -10,6 +10,7 @@ import { AccountsPage } from "../features/accounts/AccountsPage";
 import { FindingDetailPage, FindingsPage } from "../features/findings/FindingsPage";
 import { InventoryPage } from "../features/inventory/InventoryPage";
 import { AttackPathsPage } from "../features/paths/AttackPathsPage";
+import { ReportsPage } from "../features/reports/ReportsPage";
 import { Overview } from "../features/overview/Overview";
 import { RunDetailPage, RunsPage } from "../features/runs/RunsPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
@@ -47,6 +48,7 @@ function crumbFor(pathname: string): string {
   if (pathname.startsWith("/findings") || /^\/runs\/[^/]+\/findings/.test(pathname))
     return "Findings";
   if (pathname.startsWith("/attack-paths")) return "Attack Paths";
+  if (pathname.startsWith("/reports")) return "Reports";
   if (pathname.startsWith("/runs")) return "Analysis Runs";
   if (pathname.startsWith("/inventory")) return "Inventory";
   if (pathname === "/") return "Overview";
@@ -198,6 +200,7 @@ function Shell() {
             <Route path="/runs/:runId/findings/:findingId" element={<FindingDetailPage />} />
             <Route path="/findings" element={<FindingsPage />} />
             <Route path="/attack-paths" element={<AttackPathsPage />} />
+            <Route path="/reports" element={<ReportsPage />} />
             <Route path="/inventory" element={<InventoryPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="*" element={<EmptyState title="Page not found" />} />

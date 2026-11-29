@@ -58,6 +58,9 @@ ROUTES: dict[tuple[str, str], Kind] = {
     # M5: attack paths, read-only views of the stored graph.
     ("GET", "/api/workspaces/{workspace_id}/runs/{run_id}/attack-paths"): "read",
     ("GET", "/api/workspaces/{workspace_id}/runs/{run_id}/attack-paths/{path_id}"): "read",
+    # M6: comparison and report export, built from stored rows (export writes an audit row).
+    ("GET", "/api/workspaces/{workspace_id}/runs/{run_id}/compare"): "read",
+    ("GET", "/api/workspaces/{workspace_id}/runs/{run_id}/report"): "read",
 }
 
 # Whole words (separated by / - _ { or a case change), so "fixture" is not "fix" while
