@@ -276,6 +276,20 @@ function RunView({ workspace, runId }: { workspace: Workspace; runId: string }) 
           </Link>
         </section>
       )}
+      {r.path_search && (
+        <section aria-labelledby="paths-heading" className="mt-6">
+          <h2 id="paths-heading" className="text-base font-semibold">
+            Attack paths
+          </h2>
+          <p className="mt-1 text-sm text-muted">
+            {r.path_search.paths} path{r.path_search.paths === 1 ? "" : "s"} found
+            {r.path_search.stopped_by ? " (search stopped at a limit; more may exist)" : ""}.
+          </p>
+          <Link to={`/attack-paths?run=${r.id}`} className="mt-2 inline-block text-sm underline">
+            View attack paths of run #{r.number}
+          </Link>
+        </section>
+      )}
     </>
   );
 }

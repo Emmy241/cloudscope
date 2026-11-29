@@ -253,6 +253,63 @@ export interface Run {
   rule_pack_version?: string | null;
   rule_pack_hash?: string | null;
   findings_by_severity?: Record<string, number> | null;
+  path_search?: PathSearch | null;
+}
+
+export interface PathSearch {
+  paths: number;
+  edges_visited: number;
+  stopped_by: "max_paths" | "max_edges" | null;
+  max_depth: number;
+  max_paths: number;
+  max_edges_visited: number;
+  nodes: number;
+  edges: number;
+}
+
+export interface GraphNode {
+  key: string;
+  kind: string;
+  label: string;
+}
+
+export interface GraphEdge {
+  key: string;
+  source: string;
+  target: string;
+  kind: string;
+  provenance: "observed" | "inferred";
+  confidence: Confidence;
+  rule_id: string | null;
+  label: string;
+  evidence: Evidence[];
+  assumptions: string[];
+}
+
+export interface AttackPathSummary {
+  id: string;
+  entry: GraphNode;
+  target: GraphNode;
+  entry_basis: string;
+  length: number;
+  confidence: Confidence;
+  fingerprint: string;
+}
+
+export interface AttackPathStep {
+  index: number;
+  text: string;
+  edge: GraphEdge;
+}
+
+export interface AttackPath extends AttackPathSummary {
+  steps: AttackPathStep[];
+  nodes: GraphNode[];
+}
+
+export interface AttackPathsPage {
+  items: AttackPathSummary[];
+  search: PathSearch | null;
 }
 
 export interface CollectionCall {

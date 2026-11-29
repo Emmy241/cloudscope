@@ -248,6 +248,7 @@ class RunOut(BaseModel):
     rule_pack_version: str | None = None
     rule_pack_hash: str | None = None
     findings_by_severity: dict[str, int] | None = None
+    path_search: dict[str, Any] | None = None
 
 
 class RunDetailOut(RunOut):
@@ -339,3 +340,53 @@ class RulePackOut(BaseModel):
     version: str
     hash: str
     rules: list[RuleOut]
+
+
+class GraphNodeOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    key: str
+    kind: str
+    label: str
+
+
+class GraphEdgeOut(BaseModel):
+    """`provenance` is `observed` (read from a collected document) or `inferred` (produced by
+    `rule_id`, with `assumptions`). The two are never merged."""
+
+    model_config = ConfigDict(from_attributes=True)
+    key: str = Field(validation_alias="edge_key")
+    source: str = Field(validation_alias="source_key")
+    target: str = Field(validation_alias="target_key")
+    kind: str
+    provenance: str
+    confidence: str
+    rule_id: str | None
+    label: str
+    evidence: list[dict[str, Any]] = Field(validation_alias="evidence_json")
+    assumptions: list[str] = Field(validation_alias="assumptions_json")
+
+
+class AttackPathSummaryOut(BaseModel):
+    id: uuid.UUID
+    entry: GraphNodeOut
+    target: GraphNodeOut
+    entry_basis: str
+    length: int
+    confidence: str
+    fingerprint: str
+
+
+class AttackPathStepOut(BaseModel):
+    index: int
+    text: str
+    edge: GraphEdgeOut
+
+
+class AttackPathOut(AttackPathSummaryOut):
+    steps: list[AttackPathStepOut]
+    nodes: list[GraphNodeOut]
+
+
+class AttackPathsPageOut(BaseModel):
+    items: list[AttackPathSummaryOut]
+    search: dict[str, Any] | None

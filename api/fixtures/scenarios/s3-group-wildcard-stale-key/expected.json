@@ -71,5 +71,42 @@
    "title": "Active key …MPLE of ci-legacy is stale"
   }
  ],
- "not_assessed": []
+ "not_assessed": [],
+ "attack_paths": [
+  {
+   "path": "ci-legacy → MEMBER_OF → legacy-admins → ADMIN_EQUIVALENT → Account administrator (111122223333)",
+   "entry_basis": "active access key",
+   "confidence": "high",
+   "steps": [
+    [
+     "MEMBER_OF",
+     "observed",
+     null,
+     "high",
+     "ci-legacy is a member of group legacy-admins."
+    ],
+    [
+     "ADMIN_EQUIVALENT",
+     "inferred",
+     "CS-IAM-001",
+     "high",
+     "legacy-admins has administrator-equivalent permissions."
+    ]
+   ]
+  },
+  {
+   "path": "ops-bob → CAN_READ → customer-exports",
+   "entry_basis": "active access key",
+   "confidence": "high",
+   "steps": [
+    [
+     "CAN_READ",
+     "inferred",
+     "evaluator",
+     "high",
+     "ops-bob can read objects in customer-exports."
+    ]
+   ]
+  }
+ ]
 }

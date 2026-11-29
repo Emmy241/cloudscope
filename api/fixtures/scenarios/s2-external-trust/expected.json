@@ -62,5 +62,42 @@
    "title": "vendor-sync can be assumed by the whole external account 444455556666"
   }
  ],
- "not_assessed": []
+ "not_assessed": [],
+ "attack_paths": [
+  {
+   "path": "ops-bob → CAN_READ → customer-exports",
+   "entry_basis": "active access key",
+   "confidence": "high",
+   "steps": [
+    [
+     "CAN_READ",
+     "inferred",
+     "evaluator",
+     "high",
+     "ops-bob can read objects in customer-exports."
+    ]
+   ]
+  },
+  {
+   "path": "External account 444455556666 → CAN_ASSUME → vendor-sync → CAN_READ → customer-exports",
+   "entry_basis": "external principal",
+   "confidence": "high",
+   "steps": [
+    [
+     "CAN_ASSUME",
+     "inferred",
+     "CS-IAM-003",
+     "high",
+     "External account 444455556666 can assume the role vendor-sync."
+    ],
+    [
+     "CAN_READ",
+     "inferred",
+     "evaluator",
+     "high",
+     "vendor-sync can read objects in customer-exports."
+    ]
+   ]
+  }
+ ]
 }

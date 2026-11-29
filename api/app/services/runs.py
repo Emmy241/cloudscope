@@ -20,15 +20,21 @@ from app.collector.collect import COLLECTOR_VERSION, collect, coverage
 from app.collector.fixture.api import FixtureCloudApi
 from app.collector.fixture.bundle import BundleError
 from app.collector.operations import OPERATIONS
+from app.domain.graph.build import build_graph
+from app.domain.graph.paths import MAX_DEPTH, MAX_EDGES_VISITED, MAX_PATHS, find_paths
 from app.domain.inventory.normalise import Item, counts, key_hasher, normalise, secret_hits
 from app.domain.inventory.secrets import redact_secrets
+from app.domain.rules.base import InventoryView, RuleResult
 from app.domain.rules.pack import RULE_PACK_VERSION, pack_hash, run_pack, view_from_collection
 from app.models import (
     ActorType,
     AnalysisRun,
+    AttackPathRow,
     CloudAccount,
     CollectionCallRow,
     Finding,
+    GraphEdge,
+    GraphNode,
     InventoryItem,
     RuleResultRow,
     Snapshot,
@@ -271,8 +277,10 @@ def _analyse(
     items: list[Item],
     as_of: datetime | None,
 ) -> None:
-    """Run the rule pack over the normalised inventory and store results and findings."""
-    results = run_pack(view_from_collection(collection, items, as_of))
+    """Run the rule pack over the normalised inventory and store results and findings, then
+    build the attack-path graph from the same view and results."""
+    view = view_from_collection(collection, items, as_of)
+    results = run_pack(view)
     run.rule_pack_version = RULE_PACK_VERSION
     run.rule_pack_hash = pack_hash()
     seen: set[str] = set()
@@ -312,6 +320,59 @@ def _analyse(
                 finding_id=finding_id,
             )
         )
+    _attack_paths(db, run, view, results)
+
+
+def _attack_paths(
+    db: DbSession, run: AnalysisRun, view: InventoryView, results: list[RuleResult]
+) -> None:
+    graph = build_graph(view, results)
+    search = find_paths(graph)
+    db.add_all(
+        GraphNode(run_id=run.id, key=n.key, kind=n.kind, label=n.label[:512], attrs=n.attrs)
+        for n in graph.nodes.values()
+    )
+    db.add_all(
+        GraphEdge(
+            run_id=run.id,
+            edge_key=e.key,
+            source_key=e.source,
+            target_key=e.target,
+            kind=e.kind,
+            provenance=e.provenance,
+            confidence=e.confidence,
+            rule_id=e.rule_id,
+            label=e.label[:200],
+            evidence_json=e.evidence,
+            assumptions_json=e.assumptions,
+        )
+        for e in graph.edges
+    )
+    db.add_all(
+        AttackPathRow(
+            run_id=run.id,
+            workspace_id=run.workspace_id,
+            position=position,
+            entry_node=p.entry,
+            target_node=p.target,
+            entry_basis=p.entry_basis,
+            length=len(p.edges),
+            confidence=p.confidence,
+            steps_json=p.steps,
+            fingerprint=p.fingerprint,
+        )
+        for position, p in enumerate(search.paths)
+    )
+    run.path_search = {
+        "paths": len(search.paths),
+        "edges_visited": search.edges_visited,
+        "stopped_by": search.stopped_by,
+        "max_depth": MAX_DEPTH,
+        "max_paths": MAX_PATHS,
+        "max_edges_visited": MAX_EDGES_VISITED,
+        "nodes": len(graph.nodes),
+        "edges": len(graph.edges),
+    }
 
 
 def _redact(items: list[Item]) -> tuple[list[Item], int]:

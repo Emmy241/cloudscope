@@ -55,6 +55,9 @@ ROUTES: dict[tuple[str, str], Kind] = {
     ("GET", "/api/workspaces/{workspace_id}/runs/{run_id}/findings/{finding_id}"): "read",
     ("GET", "/api/workspaces/{workspace_id}/runs/{run_id}/rule-results"): "read",
     ("GET", "/api/workspaces/{workspace_id}/rules"): "read",
+    # M5: attack paths, read-only views of the stored graph.
+    ("GET", "/api/workspaces/{workspace_id}/runs/{run_id}/attack-paths"): "read",
+    ("GET", "/api/workspaces/{workspace_id}/runs/{run_id}/attack-paths/{path_id}"): "read",
 }
 
 # Whole words (separated by / - _ { or a case change), so "fixture" is not "fix" while

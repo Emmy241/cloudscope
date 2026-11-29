@@ -1,6 +1,15 @@
 # Limitations
 
-Updated every milestone. At M4:
+Updated every milestone. At M5:
+
+* **Console sign-in is assumed, not observed.** Login profiles are never collected (PLAN §1.9), so a user without an active access key is an *assumed* entry point. Such paths are capped at medium confidence and say so.
+* **Paths do not apply SCPs, RCPs or permission boundaries as pruning.** Edges inherit the evaluator's assumptions (ADR-007) and lower confidence instead.
+* **Mitigated external trust is not a path.** A role trusted by an external account with `sts:ExternalId` or an organisation condition has an observed `TRUSTS` edge but no `CAN_ASSUME` edge. The view shows unintended reachability.
+* **`CAN_READ`/`CAN_WRITE` come from identity policies only**, and only towards target buckets (sensitive or public). Bucket policies granting named principals are stored as observed `BUCKET_GRANTS` edges but are not walked.
+* **Only the shortest path per entry and target is kept**, within depth 6, 50 paths and 20,000 edges visited. When a bound stops the search, the run and the UI say so.
+* **The base fixture's read-only policy grants `s3:Get*` on `*`**, so ops-bob (and dev-alice, through the developers group) can read the sensitive bucket in every scenario. That is a true path and appears in each golden file, including s6.
+
+At M4:
 
 * **The policy evaluator does not evaluate conditions, SCPs, RCPs, permission boundaries or session policies** (ADR-007). A conditional allow lowers confidence to medium, and a boundary lowers it to low. Every inference lists these assumptions, so a finding can overstate access that an SCP would block.
 * **CS-IAM-001 detects `Action` wildcards (`*`, `iam:*`, `sts:*`) on `Resource: "*"` only.** An administrator policy written with `NotAction` is not reported as admin-equivalent.

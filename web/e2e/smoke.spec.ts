@@ -190,3 +190,35 @@ test("s5 shows the denied bucket as not assessed, never as passed", async ({ pag
   await expect(notAssessed.getByText("customer-exports")).toBeVisible();
   await expect(notAssessed.getByText(/They are not passes/)).toBeVisible();
 });
+
+test("s3 attack path: step list with provenance, then the graph view under the CSP", async ({
+  page,
+}) => {
+  const cspErrors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error" && /Content Security Policy/i.test(msg.text())) {
+      cspErrors.push(msg.text());
+    }
+  });
+  await signIn(page);
+  await analyse(page, "s3-group-wildcard-stale-key", `p3-${Date.now().toString(36)}`);
+  await expect(async () => {
+    await page.reload();
+    await expect(page.getByText("Completed").first()).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
+  await page.getByRole("link", { name: /View attack paths of run/ }).click();
+  await expect(page.getByRole("heading", { name: "Attack Paths", level: 1 })).toBeVisible();
+  await page
+    .getByRole("button", { name: "ci-legacy → Account administrator (111122223333)" })
+    .click();
+  const steps = page.getByRole("list", { name: "Steps" });
+  await expect(steps.getByText(/^\W*Observed$/)).toBeVisible();
+  await expect(steps.getByText("Inferred by CS-IAM-001")).toBeVisible();
+  await expect(steps.getByText("ci-legacy is a member of group legacy-admins.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Show graph view" }).click();
+  const figure = page.getByRole("figure");
+  await expect(figure.getByText(/MEMBER_OF · observed/)).toBeVisible();
+  await expect(figure.getByText(/ADMIN_EQUIVALENT · inferred/)).toBeVisible();
+  expect(cspErrors).toEqual([]);
+});
