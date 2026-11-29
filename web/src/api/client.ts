@@ -250,6 +250,9 @@ export interface Run {
   failure_reason: string | null;
   inventory_counts: Record<string, number> | null;
   collected_at: string | null;
+  rule_pack_version?: string | null;
+  rule_pack_hash?: string | null;
+  findings_by_severity?: Record<string, number> | null;
 }
 
 export interface CollectionCall {
@@ -281,6 +284,89 @@ export interface InventoryPage {
   items: InventoryItem[];
   total: number;
   counts: Record<string, number>;
+}
+
+export type Severity = "info" | "low" | "medium" | "high" | "critical";
+export type Confidence = "low" | "medium" | "high";
+
+export interface FindingSummary {
+  id: string;
+  rule_id: string;
+  rule_version: string;
+  severity: Severity;
+  confidence: Confidence;
+  principal_arn: string | null;
+  resource_arn: string | null;
+  title: string;
+  fingerprint: string;
+}
+
+export interface Evidence {
+  item: string;
+  kind: string;
+  pointer: string | null;
+  source_operation: string;
+  collected_at?: string;
+  sid?: string | null;
+}
+
+export interface Fact {
+  text: string;
+  evidence: Evidence;
+}
+
+export interface Inference {
+  text: string;
+  assumptions: string[];
+}
+
+export interface Finding extends FindingSummary {
+  run_id: string;
+  rationale: string;
+  facts: Fact[];
+  inferences: Inference[];
+  remediation: string;
+  example: Record<string, unknown> | null;
+  verification: string;
+  collected_at: string | null;
+}
+
+export interface FindingsPage {
+  items: FindingSummary[];
+  total: number;
+  by_severity: Record<string, number>;
+  rule_pack_version: string | null;
+  rule_pack_hash: string | null;
+}
+
+export interface RuleResult {
+  rule_id: string;
+  subject_key: string;
+  outcome: "finding" | "passed" | "not_assessed" | "error";
+  reason: string | null;
+  finding_id: string | null;
+}
+
+export interface RuleResults {
+  items: RuleResult[];
+  summary: Record<string, Record<string, number>>;
+}
+
+export interface Rule {
+  id: string;
+  version: string;
+  title: string;
+  severity: Severity;
+  rationale: string;
+  evidence_fields: string[];
+  remediation: string;
+  verification: string;
+}
+
+export interface RulePack {
+  version: string;
+  hash: string;
+  rules: Rule[];
 }
 
 export interface Readiness {

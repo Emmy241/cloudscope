@@ -2,7 +2,7 @@
  "schema_version": "1.0",
  "scenario": "s5-partial-coverage",
  "title": "Partial coverage",
- "description": "Scenario s1 where the bucket policy of customer-exports was denied and the trail's event selectors were throttled.",
+ "description": "Scenario s1 where Block Public Access and the bucket policy of customer-exports were denied and the trail's event selectors were throttled.",
  "identity": {
   "account_id": "111122223333",
   "role_arn": "arn:aws:iam::111122223333:role/CloudScopeReadOnly",
@@ -443,16 +443,6 @@
     }
    }
   ],
-  "s3:GetBucketPublicAccessBlock@customer-exports": [
-   {
-    "PublicAccessBlockConfiguration": {
-     "BlockPublicAcls": true,
-     "IgnorePublicAcls": true,
-     "BlockPublicPolicy": true,
-     "RestrictPublicBuckets": true
-    }
-   }
-  ],
   "s3:GetBucketTagging@customer-exports": [
    {
     "TagSet": [
@@ -483,16 +473,6 @@
      "ID": "owner-canonical-id-example"
     }
    }
-  ],
-  "s3control:GetPublicAccessBlock": [
-   {
-    "PublicAccessBlockConfiguration": {
-     "BlockPublicAcls": true,
-     "IgnorePublicAcls": true,
-     "BlockPublicPolicy": true,
-     "RestrictPublicBuckets": true
-    }
-   }
   ]
  },
  "errors": {
@@ -501,6 +481,8 @@
   "s3:GetBucketPolicy@customer-exports": "AccessDenied",
   "s3:GetBucketPolicyStatus@acme-app-logs": "NoSuchBucketPolicy",
   "s3:GetBucketPolicyStatus@customer-exports": "AccessDenied",
-  "s3:GetBucketTagging@acme-app-logs": "NoSuchTagSet"
+  "s3:GetBucketPublicAccessBlock@customer-exports": "AccessDenied",
+  "s3:GetBucketTagging@acme-app-logs": "NoSuchTagSet",
+  "s3control:GetPublicAccessBlock": "AccessDenied"
  }
 }

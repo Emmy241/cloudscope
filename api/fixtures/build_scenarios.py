@@ -505,6 +505,8 @@ def s5(a: Account) -> None:
     s1(a)
     a.errors["s3:GetBucketPolicy@customer-exports"] = "AccessDenied"
     a.errors["s3:GetBucketPolicyStatus@customer-exports"] = "AccessDenied"
+    a.errors["s3:GetBucketPublicAccessBlock@customer-exports"] = "AccessDenied"
+    a.errors["s3control:GetPublicAccessBlock"] = "AccessDenied"
     a.errors[f"cloudtrail:GetEventSelectors@{TRAIL_ARN}"] = "Throttling"
 
 
@@ -561,7 +563,7 @@ SCENARIOS = {
     "s5-partial-coverage": (
         s5,
         "Partial coverage",
-        "Scenario s1 where the bucket policy of customer-exports was denied and the trail's event selectors were throttled.",
+        "Scenario s1 where Block Public Access and the bucket policy of customer-exports were denied and the trail's event selectors were throttled.",
     ),
     "s6-remediated": (s6, "Remediated", "Scenarios s1 to s4 with their fixes applied."),
 }

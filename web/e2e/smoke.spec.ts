@@ -143,3 +143,50 @@ test("a partial run lists denied and throttled calls instead of passing them", a
   await expect(gaps.getByText("AccessDenied").first()).toBeVisible();
   await expect(gaps.getByText("Throttling")).toBeVisible();
 });
+
+test("s1 findings explain the PassRole escalation; s4 detects the bucket and trail", async ({
+  page,
+}) => {
+  await signIn(page);
+  await analyse(page, "s1-passrole-escalation", `f1-${Date.now().toString(36)}`);
+  await expect(async () => {
+    await page.reload();
+    await expect(page.getByText("Completed").first()).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
+  await expect(page.getByText(/1 critical/)).toBeVisible();
+  await page.getByRole("link", { name: /View findings of run/ }).click();
+  const table = page.getByRole("table", { name: "2 findings" });
+  await expect(table.getByText("Critical")).toBeVisible();
+  await table.getByRole("link", { name: /dev-alice can escalate to ops-automation/ }).click();
+  await expect(page.getByRole("heading", { name: "Observed evidence" })).toBeVisible();
+  const evidence = page.getByRole("region", { name: "Observed evidence" });
+  await expect(evidence.getByText(/iam:GetAccountAuthorizationDetails/).first()).toBeVisible();
+  const inference = page.getByRole("region", { name: "Inference and assumptions" });
+  await expect(inference.getByText(/Assumes:/).first()).toBeVisible();
+
+  await analyse(page, "s4-public-bucket-no-trail", `f4-${Date.now().toString(36)}`);
+  await expect(async () => {
+    await page.reload();
+    await expect(page.getByText("Completed").first()).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
+  await page.getByRole("link", { name: /View findings of run/ }).click();
+  await expect(
+    page.getByRole("link", { name: "marketing-assets is publicly accessible" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "No trail records all management activity across regions" }),
+  ).toBeVisible();
+});
+
+test("s5 shows the denied bucket as not assessed, never as passed", async ({ page }) => {
+  await signIn(page);
+  await analyse(page, "s5-partial-coverage", `f5-${Date.now().toString(36)}`);
+  await expect(async () => {
+    await page.reload();
+    await expect(page.getByText("Partial: coverage gaps")).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
+  await page.getByRole("link", { name: /View findings of run/ }).click();
+  const notAssessed = page.getByRole("region", { name: /Not assessed/ });
+  await expect(notAssessed.getByText("customer-exports")).toBeVisible();
+  await expect(notAssessed.getByText(/They are not passes/)).toBeVisible();
+});

@@ -38,6 +38,7 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "BLE", "N", "SIM", "RUF"]
 "tests/**" = ["S101", "S105", "S106"]
 "migrations/**" = ["N999"]
 "fixtures/build_scenarios.py" = ["E501"]  # scenario descriptions are prose
+"app/domain/rules/*.py" = ["RUF012"]  # rule metadata: class-level constants, never mutated
 
 [tool.mypy]
 python_version = "3.12"

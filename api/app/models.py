@@ -19,6 +19,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     String,
+    Text,
     UniqueConstraint,
     func,
     text,
@@ -275,6 +276,8 @@ class AnalysisRun(Base):
     collector_version: Mapped[str | None] = mapped_column(String(16))
     coverage: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     failure_reason: Mapped[str | None] = mapped_column(String(120))
+    rule_pack_version: Mapped[str | None] = mapped_column(String(16))
+    rule_pack_hash: Mapped[str | None] = mapped_column(String(64))
 
     __table_args__ = (
         UniqueConstraint("account_id", "number", name="uq_analysis_runs_number"),
@@ -337,3 +340,50 @@ class InventoryItem(Base):
         UniqueConstraint("snapshot_id", "kind", "natural_key", name="uq_inventory_items_key"),
         Index("ix_inventory_items_snapshot_kind", "snapshot_id", "kind"),
     )
+
+
+class Finding(Base):
+    """Observed facts and inferences are stored apart (PLAN §1.7); `fingerprint` is stable
+    across runs, so snapshot comparison (M6) can match findings."""
+
+    __tablename__ = "findings"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("analysis_runs.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    workspace_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
+    rule_id: Mapped[str] = mapped_column(String(16), nullable=False)
+    rule_version: Mapped[str] = mapped_column(String(8), nullable=False)
+    severity: Mapped[str] = mapped_column(String(8), nullable=False)
+    confidence: Mapped[str] = mapped_column(String(8), nullable=False)
+    principal_arn: Mapped[str | None] = mapped_column(String(2048))
+    resource_arn: Mapped[str | None] = mapped_column(String(2048))
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    rationale: Mapped[str] = mapped_column(Text, nullable=False)
+    facts_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
+    inferences_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
+    remediation: Mapped[str] = mapped_column(Text, nullable=False)
+    example_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    verification: Mapped[str] = mapped_column(Text, nullable=False)
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+
+    __table_args__ = (UniqueConstraint("run_id", "fingerprint", name="uq_findings_fingerprint"),)
+
+
+class RuleResultRow(Base):
+    __tablename__ = "rule_results"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("analysis_runs.id", ondelete="CASCADE"), nullable=False
+    )
+    rule_id: Mapped[str] = mapped_column(String(16), nullable=False)
+    subject_key: Mapped[str] = mapped_column(String(800), nullable=False)
+    outcome: Mapped[str] = mapped_column(String(16), nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(600))
+    finding_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("findings.id", ondelete="CASCADE")
+    )
+
+    __table_args__ = (Index("ix_rule_results_run_rule", "run_id", "rule_id"),)

@@ -18,6 +18,13 @@ from app.collector.collect import collect, coverage
 from app.collector.fixture.api import FixtureCloudApi
 from app.collector.fixture.bundle import validate_bytes
 from app.domain.inventory.normalise import counts, key_hasher, normalise, secret_hits
+from app.domain.rules.pack import (
+    RULE_PACK_VERSION,
+    pack_hash,
+    run_pack,
+    summary,
+    view_from_collection,
+)
 from fixtures import build_scenarios
 
 SCENARIOS = Path(__file__).parents[2] / "fixtures" / "scenarios"
@@ -30,11 +37,32 @@ def _run(name: str) -> tuple[dict[str, Any], dict[str, Any]]:
     items = normalise(collection, key_hasher("golden-" + "k" * 40))
     assert secret_hits(items) == []
     cov = coverage(collection)
+    results = run_pack(view_from_collection(collection, items, bundle.collected_at))
     actual = {
         "scenario": name,
         "status": "completed" if cov["complete"] else "partial",
         "inventory": counts(items),
         "coverage": cov,
+        "rule_pack": {"version": RULE_PACK_VERSION, "hash": pack_hash()},
+        "rule_results": summary(results),
+        "findings": sorted(
+            (
+                {
+                    "rule_id": f.rule_id,
+                    "severity": f.severity,
+                    "confidence": f.confidence,
+                    "principal_arn": f.principal_arn,
+                    "resource_arn": f.resource_arn,
+                    "title": f.title,
+                }
+                for r in results
+                if (f := r.finding) is not None
+            ),
+            key=lambda f: (f["rule_id"], f["principal_arn"] or "", f["resource_arn"] or ""),
+        ),
+        "not_assessed": sorted(
+            [r.rule_id, r.subject_key, r.reason] for r in results if r.outcome == "not_assessed"
+        ),
     }
     expected = json.loads((SCENARIOS / name / "expected.json").read_text(encoding="utf-8"))
     return actual, expected

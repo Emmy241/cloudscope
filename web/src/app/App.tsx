@@ -7,6 +7,7 @@ import { EmptyState } from "../components/States";
 import { AuthProvider, useAuth } from "../features/auth/AuthProvider";
 import { LoginPage } from "../features/auth/LoginPage";
 import { AccountsPage } from "../features/accounts/AccountsPage";
+import { FindingDetailPage, FindingsPage } from "../features/findings/FindingsPage";
 import { InventoryPage } from "../features/inventory/InventoryPage";
 import { Overview } from "../features/overview/Overview";
 import { RunDetailPage, RunsPage } from "../features/runs/RunsPage";
@@ -42,6 +43,8 @@ function AuthGate() {
 function crumbFor(pathname: string): string {
   if (pathname.startsWith("/settings")) return "Settings";
   if (pathname.startsWith("/accounts")) return "Accounts";
+  if (pathname.startsWith("/findings") || /^\/runs\/[^/]+\/findings/.test(pathname))
+    return "Findings";
   if (pathname.startsWith("/runs")) return "Analysis Runs";
   if (pathname.startsWith("/inventory")) return "Inventory";
   if (pathname === "/") return "Overview";
@@ -190,6 +193,8 @@ function Shell() {
             <Route path="/accounts" element={<AccountsPage />} />
             <Route path="/runs" element={<RunsPage />} />
             <Route path="/runs/:runId" element={<RunDetailPage />} />
+            <Route path="/runs/:runId/findings/:findingId" element={<FindingDetailPage />} />
+            <Route path="/findings" element={<FindingsPage />} />
             <Route path="/inventory" element={<InventoryPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="*" element={<EmptyState title="Page not found" />} />

@@ -1,5 +1,5 @@
 """Analysis runs: queueing (identity before collection) and processing (collect, normalise,
-persist). M2 runs collect only; rules and paths join in M4-M5."""
+persist, then run the rule pack). Attack paths join in M5."""
 
 from __future__ import annotations
 
@@ -15,19 +15,22 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DbSession
 
 from app import audit
-from app.collector.base import CallFailedError, CloudApi
+from app.collector.base import CallFailedError, CloudApi, Collection
 from app.collector.collect import COLLECTOR_VERSION, collect, coverage
 from app.collector.fixture.api import FixtureCloudApi
 from app.collector.fixture.bundle import BundleError
 from app.collector.operations import OPERATIONS
 from app.domain.inventory.normalise import Item, counts, key_hasher, normalise, secret_hits
 from app.domain.inventory.secrets import redact_secrets
+from app.domain.rules.pack import RULE_PACK_VERSION, pack_hash, run_pack, view_from_collection
 from app.models import (
     ActorType,
     AnalysisRun,
     CloudAccount,
     CollectionCallRow,
+    Finding,
     InventoryItem,
+    RuleResultRow,
     Snapshot,
     User,
 )
@@ -157,6 +160,7 @@ def process(db: DbSession, run: AnalysisRun, *, secret_key: str, aws_enabled: bo
             _finish(db, run, "failed", "account_missing")
             return
         api: CloudApi
+        as_of: datetime | None = None
         if account.mode == "aws":
             if not aws_enabled:
                 _finish(db, run, "failed", "aws_mode_disabled")
@@ -164,7 +168,10 @@ def process(db: DbSession, run: AnalysisRun, *, secret_key: str, aws_enabled: bo
             api = account_service.aws_api_for(account, secret_key, f"cloudscope-run-{run.number}")
         else:
             try:
-                api = FixtureCloudApi(account_service.bundle_for(db, account))
+                bundle = account_service.bundle_for(db, account)
+                api = FixtureCloudApi(bundle)
+                # Fixtures are a point in time: hygiene rules measure age against it.
+                as_of = bundle.collected_at
             except (BundleError, KeyError):
                 _finish(db, run, "failed", "bundle_invalid")
                 return
@@ -242,6 +249,7 @@ def process(db: DbSession, run: AnalysisRun, *, secret_key: str, aws_enabled: bo
             )
             for i in items
         )
+        _analyse(db, run, collection, items, as_of)
         cov = coverage(collection)
         if redactions:
             cov["secret_redactions"] = redactions
@@ -254,6 +262,56 @@ def process(db: DbSession, run: AnalysisRun, *, secret_key: str, aws_enabled: bo
         fresh = db.get(AnalysisRun, run.id)
         if fresh is not None:
             _finish(db, fresh, "failed", "internal_error")
+
+
+def _analyse(
+    db: DbSession,
+    run: AnalysisRun,
+    collection: Collection,
+    items: list[Item],
+    as_of: datetime | None,
+) -> None:
+    """Run the rule pack over the normalised inventory and store results and findings."""
+    results = run_pack(view_from_collection(collection, items, as_of))
+    run.rule_pack_version = RULE_PACK_VERSION
+    run.rule_pack_hash = pack_hash()
+    seen: set[str] = set()
+    for result in results:
+        finding_id = None
+        draft = result.finding
+        if draft is not None and draft.fingerprint not in seen:
+            seen.add(draft.fingerprint)
+            row = Finding(
+                run_id=run.id,
+                workspace_id=run.workspace_id,
+                rule_id=draft.rule_id,
+                rule_version=draft.rule_version,
+                severity=draft.severity,
+                confidence=draft.confidence,
+                principal_arn=draft.principal_arn,
+                resource_arn=draft.resource_arn,
+                title=draft.title[:300],
+                rationale=draft.rationale,
+                facts_json=draft.facts,
+                inferences_json=draft.inferences,
+                remediation=draft.remediation,
+                example_json=draft.example,
+                verification=draft.verification,
+                fingerprint=draft.fingerprint,
+            )
+            db.add(row)
+            db.flush()
+            finding_id = row.id
+        db.add(
+            RuleResultRow(
+                run_id=run.id,
+                rule_id=result.rule_id,
+                subject_key=result.subject_key[:800],
+                outcome=result.outcome,
+                reason=(result.reason or None) and result.reason[:600],
+                finding_id=finding_id,
+            )
+        )
 
 
 def _redact(items: list[Item]) -> tuple[list[Item], int]:
