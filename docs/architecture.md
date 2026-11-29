@@ -65,6 +65,31 @@ source session (operator profile; may only call sts:AssumeRole, sts:GetCallerIde
 * **Adapter.** `app/collector/aws/api.py` maps each operation to a paginated or single call. Response metadata is dropped, and errors become `CallFailedError(code)` with the message never kept. Credentials exist only in the adapter object.
 * **Tests.** `tests/aws_support.py` turns each scenario bundle into Stubber responses in the collector's exact call order.
 
+## Rules and findings (M4, ADR-007)
+
+```text
+normalised items + call outcomes -> InventoryView -> rule pack 1.0.0 (8 rules)
+  -> RuleResult per subject: finding | passed | not_assessed (reason) | error
+  -> findings (facts_json, inferences_json, fingerprint) + rule_results, in the run's transaction
+```
+
+* **Evaluator.** `app/domain/policy/evaluator.py` answers "do these documents allow this action on this resource?" and cites the statements behind the answer. Conditions are not evaluated: they make the answer `conditional` (ADR-007).
+* **Rules.** These live in `app/domain/rules/` (`iam.py`, `resources.py`, `hygiene.py`). Each is a class with an ID, version, severity, rationale, evidence fields, remediation, example JSON and verification step.
+  * A rule reads only the `InventoryView`: the items, plus each call's outcome.
+  * When an input is missing from coverage (a denied or throttled call, or a `null` attribute), the rule returns `not_assessed` with the reason.
+  * A rule that raises returns `error`. Neither is ever a pass.
+* **Pack.** `app/domain/rules/pack.py` holds the registry, `RULE_PACK_VERSION`, and `pack_hash()`, a SHA-256 of the sorted `id@version` pairs. Both are stored on the run.
+* **As-of time.** Hygiene rules measure age against the collection time. For fixtures, that is the bundle's `collected_at`.
+* **Findings.**
+  * Each finding is stored with facts and inferences in separate columns.
+  * Each fact has an evidence reference: item, JSON pointer into the stored attributes, source operation, and collection time.
+  * The fingerprint is `sha256(rule | principal | resource | discriminator)`, which is stable across runs for M6 comparison.
+* **API.** Read-only and workspace-scoped:
+  * `GET /runs/{id}/findings` (filters: rule, severity, confidence, principal; sort);
+  * `GET /runs/{id}/findings/{finding_id}`;
+  * `GET /runs/{id}/rule-results`;
+  * `GET /rules`.
+
 ## Probes
 
 | Route | Purpose |

@@ -20,5 +20,56 @@
   },
   "complete": true,
   "gaps": []
- }
+ },
+ "rule_pack": {
+  "version": "1.0.0",
+  "hash": "b789aa0429024be30cccc2f83d3b0da2a0d5dbd2606422799b016789575887c7"
+ },
+ "rule_results": {
+  "CS-IAM-001": {
+   "passed": 4,
+   "finding": 1
+  },
+  "CS-IAM-002": {
+   "passed": 4,
+   "finding": 1
+  },
+  "CS-IAM-003": {
+   "passed": 3
+  },
+  "CS-S3-001": {
+   "passed": 2
+  },
+  "CS-S3-002": {
+   "passed": 2
+  },
+  "CS-LOG-001": {
+   "passed": 1
+  },
+  "CS-IAM-004": {
+   "passed": 1
+  },
+  "CS-ACCT-001": {
+   "passed": 1
+  }
+ },
+ "findings": [
+  {
+   "rule_id": "CS-IAM-001",
+   "severity": "high",
+   "confidence": "high",
+   "principal_arn": "arn:aws:iam::111122223333:role/ops-automation",
+   "resource_arn": "arn:aws:iam::111122223333:root",
+   "title": "ops-automation is admin-equivalent"
+  },
+  {
+   "rule_id": "CS-IAM-002",
+   "severity": "critical",
+   "confidence": "high",
+   "principal_arn": "arn:aws:iam::111122223333:user/dev-alice",
+   "resource_arn": "arn:aws:iam::111122223333:role/ops-automation",
+   "title": "dev-alice can escalate to ops-automation through lambda.amazonaws.com"
+  }
+ ],
+ "not_assessed": []
 }

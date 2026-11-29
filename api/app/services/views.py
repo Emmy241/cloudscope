@@ -7,12 +7,28 @@ import uuid
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session as DbSession
 
-from app.models import AnalysisRun, CloudAccount, CollectionCallRow, InventoryItem, Snapshot
+from app.models import (
+    AnalysisRun,
+    CloudAccount,
+    CollectionCallRow,
+    Finding,
+    InventoryItem,
+    Snapshot,
+)
 from app.schemas import CallOut, InventoryItemOut, InventoryPageOut, RunDetailOut, RunOut
 
 
 class NotFoundError(Exception):
     pass
+
+
+def severity_counts(db: DbSession, run_id: uuid.UUID) -> dict[str, int]:
+    rows = db.execute(
+        select(Finding.severity, func.count())
+        .where(Finding.run_id == run_id)
+        .group_by(Finding.severity)
+    )
+    return {str(severity): int(n) for severity, n in rows}
 
 
 def run_out(db: DbSession, run: AnalysisRun) -> RunOut:
@@ -34,6 +50,9 @@ def run_out(db: DbSession, run: AnalysisRun) -> RunOut:
         failure_reason=run.failure_reason,
         inventory_counts=snapshot.counts if snapshot else None,
         collected_at=snapshot.collected_at if snapshot else None,
+        rule_pack_version=run.rule_pack_version,
+        rule_pack_hash=run.rule_pack_hash,
+        findings_by_severity=(severity_counts(db, run.id) if run.rule_pack_version else None),
     )
 
 

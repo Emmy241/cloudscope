@@ -6,6 +6,7 @@ import {
   type AuditEvent,
   type Member,
   type RemovalPreview,
+  type RulePack,
   type Workspace,
   type WorkspaceRole,
 } from "../../api/client";
@@ -14,6 +15,7 @@ import { Alert } from "../../components/Alert";
 import { Button } from "../../components/Button";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DemoBadge, ROLE_HELP, RoleBadge, roleLabel } from "../../components/RoleBadge";
+import { SeverityBadge } from "../../components/SeverityBadge";
 import { EmptyState, ErrorState, LoadingRows } from "../../components/States";
 import { TextField } from "../../components/TextField";
 import { can, useWorkspace } from "../workspaces/WorkspaceProvider";
@@ -32,9 +34,12 @@ export function SettingsPage() {
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Settings</h1>
         {current.is_demo && <DemoBadge />}
       </div>
-      <p className="mt-1 text-sm text-muted">Workspace details, members and the audit trail.</p>
+      <p className="mt-1 text-sm text-muted">
+        Workspace details, members, the rule pack and the audit trail.
+      </p>
       <WorkspaceDetails workspace={current} />
       <MembersSection key={`m-${current.id}`} workspace={current} />
+      <RulesSection key={`r-${current.id}`} workspace={current} />
       {can(current, "audit.read") && <AuditSection key={`a-${current.id}`} workspace={current} />}
     </>
   );
@@ -366,6 +371,70 @@ function AuditSection({ workspace }: { workspace: Workspace }) {
           </ol>
         )}
       </div>
+    </section>
+  );
+}
+
+function RulesSection({ workspace }: { workspace: Workspace }) {
+  const [pack] = useResource<RulePack>(`/api/workspaces/${workspace.id}/rules`);
+  return (
+    <section
+      aria-labelledby="rules-heading"
+      className="mt-6 rounded-md border border-border bg-surface p-5"
+    >
+      <h2 id="rules-heading" className="text-base font-semibold">
+        Rules
+      </h2>
+      {pack.kind === "loading" && <LoadingRows label="Loading rules" />}
+      {pack.kind === "error" && <ErrorState error={pack.error} />}
+      {pack.kind === "ok" && (
+        <>
+          <p className="mt-1 text-sm text-muted">
+            Rule pack {pack.data.version} ·{" "}
+            <span className="font-mono text-xs break-all">{pack.data.hash}</span>. Every run records
+            the pack version and hash it was analysed with.
+          </p>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <caption className="sr-only">Rules in pack {pack.data.version}</caption>
+              <thead className="border-b border-border text-xs text-muted">
+                <tr>
+                  <th scope="col" className="py-2 pr-3 font-medium">
+                    Rule
+                  </th>
+                  <th scope="col" className="py-2 pr-3 font-medium">
+                    Default severity
+                  </th>
+                  <th scope="col" className="py-2 font-medium">
+                    Rationale and evidence
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {pack.data.rules.map((rule) => (
+                  <tr key={rule.id} className="border-b border-border align-top last:border-0">
+                    <td className="py-2 pr-3">
+                      <div className="font-mono text-xs">
+                        {rule.id} v{rule.version}
+                      </div>
+                      <div className="font-medium">{rule.title}</div>
+                    </td>
+                    <td className="py-2 pr-3">
+                      <SeverityBadge severity={rule.severity} />
+                    </td>
+                    <td className="py-2">
+                      <p>{rule.rationale}</p>
+                      <p className="mt-1 text-xs text-muted">
+                        Evidence: {rule.evidence_fields.join("; ")}
+                      </p>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
     </section>
   );
 }

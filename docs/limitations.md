@@ -1,6 +1,16 @@
 # Limitations
 
-Updated every milestone. At M3:
+Updated every milestone. At M4:
+
+* **The policy evaluator does not evaluate conditions, SCPs, RCPs, permission boundaries or session policies** (ADR-007). A conditional allow lowers confidence to medium, and a boundary lowers it to low. Every inference lists these assumptions, so a finding can overstate access that an SCP would block.
+* **CS-IAM-001 detects `Action` wildcards (`*`, `iam:*`, `sts:*`) on `Resource: "*"` only.** An administrator policy written with `NotAction` is not reported as admin-equivalent.
+* **CS-IAM-002 checks four compute paths** (Lambda, EC2, CloudFormation, Glue) and only for passable roles that are admin-equivalent. It does not model passing a less privileged role that still matters.
+* **CS-S3-001 does not read object ACLs, object ownership or access points.** Bucket policy conditions are not evaluated; a conditional public grant gets medium confidence.
+* **CS-LOG-001 sees only this account's trails.** An organisation trail managed from another account looks like a missing trail. The inference says so.
+* **Hygiene rules measure age against the collection time.** For fixtures, that is the bundle's own `collected_at`, so golden results do not drift with the calendar.
+* **One finding per fingerprint per run.** If two subjects ever produced the same fingerprint, the second is stored only as a rule result.
+
+At M3:
 
 * **AWS mode is verified against botocore Stubber responses only, never against a live account** (no sandbox, PLAN Q2). The contract tests prove the exact calls, parameters, pagination and error mapping, and that AWS mode produces the same inventory as fixture mode for the same data. Real-API behaviour (regional S3 redirects, eventual consistency, partition differences) is not exercised.
 * **Only the commercial `aws` partition is supported**, with a static region list. GovCloud and China are refused.

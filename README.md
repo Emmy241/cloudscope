@@ -2,7 +2,14 @@
 
 A **read-only** AWS analyser. It inventories IAM identities, policies and selected resource exposure, then produces explainable findings and identity-to-resource attack paths. Every conclusion separates what was **observed** from what was **inferred**.
 
-> **Status: M3 (read-only AWS adapter).**
+> **Status: M4 (policy evaluator, rules, findings).**
+> * Rule pack 1.0.0 has 8 rules: wildcard admin, risky PassRole, broad trust, public S3, bucket encryption, CloudTrail, plus the stale-key and password-policy hygiene rules. Every run stores the pack version and a SHA-256 of its rule IDs and versions.
+> * Every finding keeps **observed facts** apart from **inferences**. Each fact cites the item, JSON pointer, source API call and collection time. Each inference lists its assumptions, and confidence is lowered when conditions or boundaries are present ([ADR-007](docs/adr/007-conservative-policy-evaluator.md)).
+> * A rule whose input was not collected reports `not_assessed` with the reason, never `passed`. In s5, the bucket whose Block Public Access and policy reads were denied is listed as not assessed.
+> * Golden findings for all six scenarios. s4 detects the public bucket and the CloudTrail gaps.
+> * Remediation is prose plus example JSON. There is no "fix" action.
+>
+> **Earlier, M3 (read-only AWS adapter).**
 > * AWS mode is off unless the operator enables it with an account allowlist and the `docker-compose.aws.yml` override.
 > * CloudScope assumes the target role with a **read-only session policy** (the same document as the [documented policy](docs/aws/cloudscope-readonly-policy.json), generated from the allowlist), an ExternalId and a 900-second session.
 > * A botocore hook refuses any non-allowlisted operation before signing.
@@ -28,7 +35,7 @@ A **read-only** AWS analyser. It inventories IAM identities, policies and select
 >   * A route-inventory test fails on any unclassified or remediation-named route.
 > * **Other foundations:** configuration is validated fail-fast (AWS mode off unless the operator enables it with an account allowlist), health and readiness probes, redaction that covers AWS key, session-token, signature and PEM shapes, the owner/runtime database-role split, and a hardened compose stack.
 >
-> Accounts, collection, rules and attack paths arrive in M2–M7 ([PLAN.md](PLAN.md)). All data is synthetic, and CloudScope never touches a cloud account unless an operator explicitly configures AWS mode.
+> Attack paths, comparison and reports arrive in M5–M7 ([PLAN.md](PLAN.md)). All data is synthetic, and CloudScope never touches a cloud account unless an operator explicitly configures AWS mode.
 
 ## Quick start
 

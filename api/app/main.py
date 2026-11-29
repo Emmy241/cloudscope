@@ -14,7 +14,7 @@ from app.config import AppEnv, Settings, get_settings
 from app.db import Database
 from app.logging_config import configure_logging
 from app.middleware import RequestContextMiddleware
-from app.routers import accounts, auth, health, runs, workspaces
+from app.routers import accounts, auth, findings, health, runs, workspaces
 from app.services.auth import LoginLimiter
 from app.worker import RunWorker
 
@@ -66,6 +66,7 @@ def create_app(
     app.include_router(auth.router, prefix=API_PREFIX)
     app.include_router(accounts.router, prefix=API_PREFIX)
     app.include_router(runs.router, prefix=API_PREFIX)
+    app.include_router(findings.router, prefix=API_PREFIX)
     app.include_router(workspaces.router, prefix=API_PREFIX)
     app.add_middleware(RequestContextMiddleware)
     return app

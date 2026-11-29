@@ -245,6 +245,9 @@ class RunOut(BaseModel):
     failure_reason: str | None
     inventory_counts: dict[str, int] | None
     collected_at: datetime | None
+    rule_pack_version: str | None = None
+    rule_pack_hash: str | None = None
+    findings_by_severity: dict[str, int] | None = None
 
 
 class RunDetailOut(RunOut):
@@ -270,3 +273,69 @@ class InventoryPageOut(BaseModel):
 class AccountRemoval(StrictModel):
     confirm_token: str = Field(max_length=128)
     confirm: str = Field(max_length=32)
+
+
+class FindingSummaryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    rule_id: str
+    rule_version: str
+    severity: str
+    confidence: str
+    principal_arn: str | None
+    resource_arn: str | None
+    title: str
+    fingerprint: str
+
+
+class FindingOut(FindingSummaryOut):
+    """Facts (observed, each with an evidence reference) and inferences (each with its
+    assumptions) are separate lists, never mixed."""
+
+    run_id: uuid.UUID
+    rationale: str
+    facts: list[dict[str, Any]] = Field(validation_alias="facts_json")
+    inferences: list[dict[str, Any]] = Field(validation_alias="inferences_json")
+    remediation: str
+    example: dict[str, Any] | None = Field(validation_alias="example_json")
+    verification: str
+    collected_at: datetime | None = None
+
+
+class FindingsPageOut(BaseModel):
+    items: list[FindingSummaryOut]
+    total: int
+    by_severity: dict[str, int]
+    rule_pack_version: str | None
+    rule_pack_hash: str | None
+
+
+class RuleResultOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    rule_id: str
+    subject_key: str
+    outcome: str
+    reason: str | None
+    finding_id: uuid.UUID | None
+
+
+class RuleResultsOut(BaseModel):
+    items: list[RuleResultOut]
+    summary: dict[str, dict[str, int]]
+
+
+class RuleOut(BaseModel):
+    id: str
+    version: str
+    title: str
+    severity: str
+    rationale: str
+    evidence_fields: list[str]
+    remediation: str
+    verification: str
+
+
+class RulePackOut(BaseModel):
+    version: str
+    hash: str
+    rules: list[RuleOut]

@@ -29,7 +29,7 @@ pytestmark = pytest.mark.integration
 @dataclass(frozen=True)
 class Route:
     method: str
-    path: str  # {t} workspace, {m} target member, {a} account, {r} run, {i} inventory item
+    path: str  # {t} workspace, {m} member, {a} account, {r} run, {i} item, {f} finding
     permission: Permission
     ok_status: int
     body: dict[str, Any] | None = None
@@ -99,6 +99,11 @@ ROUTES = [
     Route("GET", "/api/workspaces/{t}/runs/{r}", Permission.WORKSPACE_READ, 200),
     Route("GET", "/api/workspaces/{t}/runs/{r}/inventory", Permission.WORKSPACE_READ, 200),
     Route("GET", "/api/workspaces/{t}/runs/{r}/inventory/{i}", Permission.WORKSPACE_READ, 200),
+    # --- M4: findings, rule results, rule pack ---
+    Route("GET", "/api/workspaces/{t}/runs/{r}/findings", Permission.WORKSPACE_READ, 200),
+    Route("GET", "/api/workspaces/{t}/runs/{r}/findings/{f}", Permission.WORKSPACE_READ, 200),
+    Route("GET", "/api/workspaces/{t}/runs/{r}/rule-results", Permission.WORKSPACE_READ, 200),
+    Route("GET", "/api/workspaces/{t}/rules", Permission.WORKSPACE_READ, 200),
 ]
 
 SNAPSHOT_SUFFIXES = ("", "/members", "/accounts", "/runs", "/fixture-bundles")
@@ -117,6 +122,7 @@ class Scenario:
     account_id: str = ""
     run_id: str = ""
     item_id: str = ""
+    finding_id: str = ""
 
 
 @pytest.fixture
@@ -135,6 +141,7 @@ def scenario(world: World) -> Scenario:
     )
     base = f"/api/workspaces/{workspace.id}"
     items = members["owner"].get(f"{base}/runs/{run['id']}/inventory").json()["items"]
+    found = members["owner"].get(f"{base}/runs/{run['id']}/findings").json()["items"]
     return Scenario(
         members,
         outsider,
@@ -145,6 +152,7 @@ def scenario(world: World) -> Scenario:
         account_id=run["account_id"],
         run_id=run["id"],
         item_id=items[0]["id"],
+        finding_id=found[0]["id"],
     )
 
 
@@ -157,6 +165,7 @@ def _call(
         a=s.account_id,
         r=s.run_id,
         i=s.item_id,
+        f=s.finding_id,
     )
     kwargs: dict[str, Any] = {"json": route.body, "headers": {}}
     if caller == "anonymous":
@@ -229,7 +238,8 @@ def test_every_workspace_route_is_in_matrix(scenario: Scenario) -> None:
             .replace("{m}", "{user_id}")
             .replace("{a}", "{account_id}")
             .replace("{r}", "{run_id}")
-            .replace("{i}", "{item_id}"),
+            .replace("{i}", "{item_id}")
+            .replace("{f}", "{finding_id}"),
         )
         for r in ROUTES
     }

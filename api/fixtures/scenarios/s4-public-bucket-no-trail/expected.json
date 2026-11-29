@@ -19,5 +19,55 @@
   },
   "complete": true,
   "gaps": []
- }
+ },
+ "rule_pack": {
+  "version": "1.0.0",
+  "hash": "b789aa0429024be30cccc2f83d3b0da2a0d5dbd2606422799b016789575887c7"
+ },
+ "rule_results": {
+  "CS-IAM-001": {
+   "passed": 3
+  },
+  "CS-IAM-002": {
+   "passed": 3
+  },
+  "CS-IAM-003": {
+   "passed": 2
+  },
+  "CS-S3-001": {
+   "passed": 2,
+   "finding": 1
+  },
+  "CS-S3-002": {
+   "passed": 3
+  },
+  "CS-LOG-001": {
+   "finding": 1
+  },
+  "CS-IAM-004": {
+   "passed": 1
+  },
+  "CS-ACCT-001": {
+   "passed": 1
+  }
+ },
+ "findings": [
+  {
+   "rule_id": "CS-LOG-001",
+   "severity": "medium",
+   "confidence": "high",
+   "principal_arn": null,
+   "resource_arn": "arn:aws:cloudtrail:::111122223333",
+   "title": "No trail records all management activity across regions"
+  },
+  {
+   "rule_id": "CS-S3-001",
+   "severity": "high",
+   "confidence": "high",
+   "principal_arn": null,
+   "resource_arn": "arn:aws:s3:::marketing-assets",
+   "title": "marketing-assets is publicly accessible"
+  }
+ ],
+ "not_assessed": []
 }

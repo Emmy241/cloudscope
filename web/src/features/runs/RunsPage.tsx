@@ -258,6 +258,24 @@ function RunView({ workspace, runId }: { workspace: Workspace; runId: string }) 
           </ul>
         </section>
       )}
+      {r.rule_pack_version && (
+        <section aria-labelledby="findings-heading" className="mt-6">
+          <h2 id="findings-heading" className="text-base font-semibold">
+            Findings
+          </h2>
+          <p className="mt-1 text-sm text-muted">
+            Analysed with rule pack {r.rule_pack_version}.{" "}
+            {Object.keys(r.findings_by_severity ?? {}).length === 0
+              ? "No findings."
+              : Object.entries(r.findings_by_severity ?? {})
+                  .map(([severity, n]) => `${n} ${severity}`)
+                  .join(", ") + "."}
+          </p>
+          <Link to={`/findings?run=${r.id}`} className="mt-2 inline-block text-sm underline">
+            View findings of run #{r.number}
+          </Link>
+        </section>
+      )}
     </>
   );
 }
