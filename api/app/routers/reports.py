@@ -10,11 +10,16 @@ from fastapi import APIRouter, HTTPException, Response, status
 from app import audit
 from app.security.deps import DbDep, WorkspaceReader
 from app.services import compare as compare_service
-from app.services import reports, views
+from app.services import finding_export, reports, views
 
 router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["reports"])
 
-MEDIA = {"json": "application/json", "md": "text/markdown"}
+MEDIA = {
+    "json": "application/json",
+    "md": "text/markdown",
+    "finding-exchange-v1": "application/json",
+}
+EXTENSION = {"json": "json", "md": "md", "finding-exchange-v1": "json"}
 
 
 def _compare(
@@ -47,7 +52,7 @@ def export_report(
     run_id: uuid.UUID,
     access: WorkspaceReader,
     db: DbDep,
-    format: Literal["json", "md"] = "json",
+    format: Literal["json", "md", "finding-exchange-v1"] = "json",
     compare_to: uuid.UUID | None = None,
 ) -> Response:
     try:
@@ -59,7 +64,13 @@ def export_report(
         report = reports.build(db, run, comparison)
     except reports.ReportNotReadyError:
         raise HTTPException(status.HTTP_409_CONFLICT, "The run has not finished analysis") from None
-    body = reports.to_json(report) if format == "json" else reports.to_markdown(report)
+    if format == "finding-exchange-v1":
+        # ControlRoom's contract; the same gates (finished run, audit, headers) apply.
+        body = reports.to_json(finding_export.export(db, run, comparison))
+        name = f"cloudscope-run-{run.number}-findings.json"
+    else:
+        body = reports.to_json(report) if format == "json" else reports.to_markdown(report)
+        name = f"cloudscope-run-{run.number}-report.{EXTENSION[format]}"
     audit.record(
         db,
         action="report.exported",
@@ -79,9 +90,7 @@ def export_report(
         content=body,
         media_type=f"{MEDIA[format]}; charset=utf-8",
         headers={
-            "Content-Disposition": (
-                f'attachment; filename="cloudscope-run-{run.number}-report.{format}"'
-            ),
+            "Content-Disposition": (f'attachment; filename="{name}"'),
             "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; sandbox",
             "X-Content-Type-Options": "nosniff",
             "Cache-Control": "no-store",

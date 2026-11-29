@@ -168,7 +168,9 @@ describe("reports", () => {
     renderAt("/reports");
     const user = userEvent.setup();
     await user.selectOptions(await screen.findByLabelText(/Compare with/), "r1");
-    const section = await screen.findByRole("region", { name: "Run #2 compared with run #1" });
+    const section = await screen.findByRole("region", {
+      name: "Run #2 of acme-s6 compared with run #1 of acme-s1",
+    });
     expect(within(section).getByRole("list", { name: "Comparison warnings" })).toHaveTextContent(
       "Different data sources",
     );
@@ -189,7 +191,9 @@ describe("reports", () => {
 
   it("has no detectable accessibility violations", async () => {
     const { container } = renderAt("/reports?run=r6&base=r1");
-    await screen.findByRole("region", { name: "Run #2 compared with run #1" });
+    await screen.findByRole("region", {
+      name: "Run #2 of acme-s6 compared with run #1 of acme-s1",
+    });
     const results = await axe.run(container, { rules: { "color-contrast": { enabled: false } } });
     expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
   });

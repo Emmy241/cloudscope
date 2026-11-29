@@ -1,6 +1,6 @@
 # CloudScope — Architecture & Implementation Plan
 
-Status: **Plan accepted 2026-11-28 with all recommendations: fixture upload allowed; no AWS sandbox, so AWS mode is labelled "verified against test stubs only"; the hygiene rules are kept; remediation is prose plus example JSON. M0–M5 merged; M6 complete locally (2026-11-29). M5 note: login profiles stay uncollected (§1.9), so users without an active key are assumed entry points, capped at medium confidence. ADR-005 amended: the ExternalId is derived rather than stored, because AssumeRole needs the full value on every run.**
+Status: **Plan accepted 2026-11-28 with all recommendations: fixture upload allowed; no AWS sandbox, so AWS mode is labelled "verified against test stubs only"; the hygiene rules are kept; remediation is prose plus example JSON. M0–M6 merged; M7 (release) complete locally (2026-11-29). M5 note: login profiles stay uncollected (§1.9), so users without an active key are assumed entry points, capped at medium confidence. ADR-005 amended: the ExternalId is derived rather than stored, because AssumeRole needs the full value on every run.**
 Scope: the MVP defined in `SPEC.md`. Roadmap weeks 7–9.
 Rule: build and test one milestone at a time, each on its own branch and PR, merged by the user once CI is green. A milestone is done only when its exit tests pass and its report has been written (files changed, behaviour, tests run, results, known gaps, next task).
 
@@ -432,9 +432,9 @@ Each milestone is a vertical slice covering the backend, a minimal UI where rele
 
 | SPEC acceptance criterion | Milestone | Proving test(s) |
 |---|---|---|
-| Local fixture mode works without cloud credentials | M2 | `test_fixture_run_without_aws_env` (AWS env unset, sockets blocked); CI `containers` job with no egress |
+| Local fixture mode works without cloud credentials | M2 | `test_fixture_runs_need_no_aws_credentials_or_network` (AWS env unset, sockets blocked); CI `containers` job with no egress |
 | AWS collection uses and documents read-only permissions | M3 | `test_readonly_policy.py`, `test_readonly_guard.py`, `docs/aws/` |
-| Account and role identity displayed before collection | M2, M3 | `test_run_requires_fresh_preflight_and_typed_account_id`, `test_preflight_mismatch_refused`; Playwright |
+| Account and role identity displayed before collection | M2, M3 | `test_run_requires_a_fresh_preflight_and_the_typed_account_id`, `test_a_preflight_identity_mismatch_refuses_the_run`; Playwright |
 | No write/remediation operation exists in MVP API | M0, M3 | `test_route_inventory.py`, Semgrep `readonly.yml`, `test_static_readonly.py` |
 | Collection paginated, bounded, handles throttling/denied | M2, M3 | Stubber suite (`test_aws_adapter.py`), s5 scenario |
 | Secret material never collected or stored | M2, M3 | Secret-shape rejection tests, canary greps of the DB dump, logs and reports |

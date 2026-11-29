@@ -25,6 +25,10 @@ const FINDING_STATUS: [keyof Comparison["findings"], string, string][] = [
   ],
 ];
 
+function shortLabel(r: Run) {
+  return `run #${r.number} of ${r.account_label}`;
+}
+
 function runLabel(r: Run) {
   return `#${r.number} ${r.account_label} (${r.status})${r.collected_at ? `, ${formatTimestamp(r.collected_at)}` : ""}`;
 }
@@ -58,7 +62,7 @@ function ReportsForWorkspace({ workspace }: { workspace: Workspace }) {
     setParams(next);
   }
 
-  const reportUrl = (format: "json" | "md") =>
+  const reportUrl = (format: "json" | "md" | "finding-exchange-v1") =>
     selected
       ? `/api/workspaces/${workspace.id}/runs/${selected.id}/report?format=${format}${base ? `&compare_to=${base.id}` : ""}`
       : "";
@@ -121,8 +125,8 @@ function ReportsForWorkspace({ workspace }: { workspace: Workspace }) {
               Download
             </h2>
             <p className="text-sm text-muted">
-              Run #{selected.number}
-              {base ? ` compared with run #${base.number}` : ""}.{" "}
+              {shortLabel(selected)}
+              {base ? ` compared with ${shortLabel(base)}` : ""}.{" "}
               {selected.scope.synthetic ? "Synthetic data, labelled as such in the report." : ""}
             </p>
             <div className="mt-2 flex flex-wrap gap-3">
@@ -140,6 +144,13 @@ function ReportsForWorkspace({ workspace }: { workspace: Workspace }) {
               >
                 Download report.md
               </a>
+              <a
+                href={reportUrl("finding-exchange-v1")}
+                download
+                className="rounded-sm border border-border bg-surface px-3 py-1.5 text-sm font-medium underline"
+              >
+                Download findings (finding-exchange v1)
+              </a>
             </div>
           </section>
           {base && (
@@ -148,6 +159,7 @@ function ReportsForWorkspace({ workspace }: { workspace: Workspace }) {
               workspace={workspace}
               runId={selected.id}
               baseId={base.id}
+              title={`${shortLabel(selected)} compared with ${shortLabel(base)}`}
             />
           )}
         </>
@@ -160,10 +172,12 @@ function ComparisonView({
   workspace,
   runId,
   baseId,
+  title,
 }: {
   workspace: Workspace;
   runId: string;
   baseId: string;
+  title: string;
 }) {
   const [comparison] = useResource<Comparison>(
     `/api/workspaces/${workspace.id}/runs/${runId}/compare?base=${baseId}`,
@@ -174,7 +188,7 @@ function ComparisonView({
   return (
     <section aria-labelledby="comparison-heading" className="mt-6">
       <h2 id="comparison-heading" className="text-base font-semibold">
-        Run #{c.current.number} compared with run #{c.base.number}
+        {title.charAt(0).toUpperCase() + title.slice(1)}
       </h2>
       {c.warnings.length > 0 && (
         <ul aria-label="Comparison warnings" className="mt-2 space-y-1">
@@ -242,11 +256,11 @@ function ComparisonView({
       </section>
       <p className="mt-4 text-sm">
         <Link to={`/findings?run=${runId}`} className="underline">
-          Findings of run #{c.current.number}
+          Findings of the current run
         </Link>{" "}
         ·{" "}
         <Link to={`/attack-paths?run=${runId}`} className="underline">
-          Attack paths of run #{c.current.number}
+          Attack paths of the current run
         </Link>
       </p>
     </section>

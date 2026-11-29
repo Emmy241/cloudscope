@@ -194,10 +194,16 @@ def compare(base: RunData, current: RunData) -> dict[str, Any]:
     inventory = compare_inventory(base, current)
     paths = compare_paths(base, current)
     return {
-        "base": {"run_id": base.run_id, "number": base.number, "collected_at": base.collected_at},
+        "base": {
+            "run_id": base.run_id,
+            "number": base.number,
+            "source": base.source,
+            "collected_at": base.collected_at,
+        },
         "current": {
             "run_id": current.run_id,
             "number": current.number,
+            "source": current.source,
             "collected_at": current.collected_at,
         },
         "warnings": warnings(base, current),

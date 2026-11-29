@@ -1,5 +1,5 @@
 import { Graph, layout } from "@dagrejs/dagre";
-import { MarkerType, ReactFlow, type Edge, type Node } from "@xyflow/react";
+import { MarkerType, Position, ReactFlow, type Edge, type Node } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import type { AttackPath } from "../../api/client";
 
@@ -10,7 +10,7 @@ const NODE_HEIGHT = 56;
  * ones dashed, and every edge also carries its kind and provenance as text. */
 export default function PathGraph({ path }: { path: AttackPath }) {
   const g = new Graph();
-  g.setGraph({ rankdir: "LR", nodesep: 30, ranksep: 70 });
+  g.setGraph({ rankdir: "LR", nodesep: 40, ranksep: 200 });
   g.setDefaultEdgeLabel(() => ({}));
   for (const node of path.nodes) g.setNode(node.key, { width: NODE_WIDTH, height: NODE_HEIGHT });
   for (const step of path.steps) g.setEdge(step.edge.source, step.edge.target);
@@ -21,6 +21,9 @@ export default function PathGraph({ path }: { path: AttackPath }) {
     return {
       id: n.key,
       position: { x: pos.x - NODE_WIDTH / 2, y: pos.y - NODE_HEIGHT / 2 },
+      // Left-to-right layout: edges leave on the right and enter on the left.
+      sourcePosition: Position.Right,
+      targetPosition: Position.Left,
       data: { label: `${n.label}\n(${n.kind.replace("_", " ")})` },
       style: {
         width: NODE_WIDTH,
@@ -40,6 +43,8 @@ export default function PathGraph({ path }: { path: AttackPath }) {
       style: { strokeWidth: 2, strokeDasharray: observed ? undefined : "6 4" },
       markerEnd: { type: MarkerType.ArrowClosed },
       labelStyle: { fontSize: 11 },
+      labelBgPadding: [4, 2],
+      labelBgStyle: { fill: "#ffffff" },
     };
   });
 

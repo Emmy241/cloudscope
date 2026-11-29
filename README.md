@@ -2,7 +2,14 @@
 
 A **read-only** AWS analyser. It inventories IAM identities, policies and selected resource exposure, then produces explainable findings and identity-to-resource attack paths. Every conclusion separates what was **observed** from what was **inferred**.
 
-> **Status: M6 (snapshot comparison and reports).**
+> **Status: M7, MVP release.** Every SPEC acceptance criterion is ticked with evidence in [docs/acceptance.md](docs/acceptance.md). Start with [scripts/demo.sh](scripts/demo.sh) (clean clone, synthetic data, no cloud credentials), the [operator guide](docs/operator-guide.md) and the [case study](docs/case-study.md): a PassRole escalation found, explained and verified fixed.
+> * A full Playwright journey runs in CI: account → preflight → typed confirmation → run → finding detail → attack path → compare → export.
+> * Exports also include a [`finding-exchange v1`](contracts/finding-exchange/v1/README.md) document for ControlRoom. It is validated against the vendored contract schema.
+> * Trivy scans every image the stack runs. The database image is hardened (Postgres 17.11, patched packages, no `gosu`, non-root).
+>
+> ![Attack path: step list and graph view](docs/screenshots/attack-path.png)
+>
+> **Earlier, M6 (snapshot comparison and reports).**
 > * Compare two runs of the same AWS account. Findings are classed by fingerprint as new, persisting, resolved, or **not re-assessed** when coverage was missing. Paths are new, persisting or resolved, and inventory changes are listed. Warnings appear for a different mode, rule pack, region scope or data source.
 > * `report.json` and `report.md` are built only from stored rows. They state scope, the UTC collection time, the rule pack, coverage and collection errors, findings (observed apart from inferred), paths, the comparison and the limitations, with the synthetic label.
 > * Every value passes the secret redactor, Markdown escapes all stored text, and downloads are attachments with `default-src 'none'`. Each export is audited.
@@ -47,7 +54,7 @@ A **read-only** AWS analyser. It inventories IAM identities, policies and select
 >   * A route-inventory test fails on any unclassified or remediation-named route.
 > * **Other foundations:** configuration is validated fail-fast (AWS mode off unless the operator enables it with an account allowlist), health and readiness probes, redaction that covers AWS key, session-token, signature and PEM shapes, the owner/runtime database-role split, and a hardened compose stack.
 >
-> Release hardening arrives in M7 ([PLAN.md](PLAN.md)). All data is synthetic, and CloudScope never touches a cloud account unless an operator explicitly configures AWS mode.
+> Out of scope for the MVP: live CloudTrail analysis, credential reports, scheduling, SSO and a hosted demo (PLAN §0) ([PLAN.md](PLAN.md)). All data is synthetic, and CloudScope never touches a cloud account unless an operator explicitly configures AWS mode.
 
 ## Quick start
 
