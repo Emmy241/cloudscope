@@ -149,21 +149,34 @@ jobs:
           body=$(curl -fsS http://127.0.0.1:8080/api/capabilities)
           echo "$body"
           test "$body" = '{"read_only":true,"default_mode":"fixture","aws_mode":"disabled"}'
-      - name: Least privilege - the API's DB role cannot change the schema
+      - name: Least privilege - the API's DB role cannot change the schema or the audit trail
         run: |
           docker compose exec -T api python -c "
           import os, sys
           from sqlalchemy import create_engine, text
           e = create_engine(os.environ['CLOUDSCOPE_DATABASE_URL'])
           for stmt in ('CREATE TABLE attacker (id int)', 'DROP TABLE alembic_version',
-                       'UPDATE alembic_version SET version_num = 0'):
+                       'UPDATE alembic_version SET version_num = 0',
+                       'DELETE FROM audit_events', 'TRUNCATE audit_events',
+                       'ALTER TABLE audit_events DISABLE TRIGGER ALL'):
               try:
                   with e.begin() as c:
                       c.execute(text(stmt))
               except Exception:
                   continue
               sys.exit(f'allowed: {stmt}')
-          print('runtime role refused all schema changes')"
+          print('runtime role refused all schema and audit changes')"
+      - name: Accounts for the browser journey and fuzzing (CLI only; no self-signup)
+        run: |
+          E2E_PASSWORD=$(python3 -c "import secrets; print(secrets.token_urlsafe(18))")
+          echo "::add-mask::$E2E_PASSWORD"
+          echo "E2E_PASSWORD=$E2E_PASSWORD" >> "$GITHUB_ENV"
+          for who in e2e member; do
+            docker compose run --rm -T -e CLOUDSCOPE_NEW_USER_PASSWORD="$E2E_PASSWORD" api \
+              python -m app.cli create-user --email "$who@ci.cloudscope.local" --name "CI $who"
+          done
+          docker compose run --rm -T api python -m app.cli create-workspace \
+            --name "CI workspace" --slug ci-workspace --owner-email e2e@ci.cloudscope.local
       - name: No secrets in container logs
         run: |
           logs=$(docker compose logs --no-color)
@@ -180,6 +193,9 @@ jobs:
           cache-dependency-path: web/pnpm-lock.yaml
       - name: Playwright smoke (real stack via nginx)
         working-directory: web
+        env:
+          E2E_EMAIL: e2e@ci.cloudscope.local
+          E2E_MEMBER_EMAIL: member@ci.cloudscope.local
         run: |
           pnpm install --frozen-lockfile
           pnpm exec playwright install --with-deps chromium
@@ -195,11 +211,34 @@ jobs:
           retention-days: 7
       - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
         with: { version: "${{ env.UV_VERSION }}" }
-      - name: Schemathesis - fuzz CloudScope's own API for server errors
+      - name: Schemathesis - fuzz CloudScope's own API for server errors (authenticated)
         run: |
+          read -r COOKIE CSRF < <(python3 - <<'PY'
+          import json, os, urllib.request, http.cookiejar
+          jar = http.cookiejar.CookieJar()
+          opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+          req = urllib.request.Request(
+              "http://127.0.0.1:8080/api/auth/login",
+              data=json.dumps({"email": "e2e@ci.cloudscope.local",
+                               "password": os.environ["E2E_PASSWORD"]}).encode(),
+              headers={"Content-Type": "application/json", "Origin": "http://127.0.0.1:8080"})
+          body = json.load(opener.open(req))
+          print(next(c.value for c in jar if c.name == "cloudscope_session"), body["csrf_token"])
+          PY
+          )
+          echo "::add-mask::$COOKIE"; echo "::add-mask::$CSRF"
+          mkdir -p "$RUNNER_TEMP/st" && cd "$RUNNER_TEMP/st"
           uvx --from "schemathesis==${SCHEMATHESIS_VERSION}" schemathesis run \
             http://127.0.0.1:8080/api/openapi.json --url http://127.0.0.1:8080 \
-            -c not_a_server_error -n 25 --generation-deterministic --request-timeout 10
+            -c not_a_server_error -n 25 --generation-deterministic --request-timeout 10 \
+            --exclude-name-regex "auth/(login|logout)" \
+            -H "Cookie: cloudscope_session=$COOKIE" -H "X-CSRF-Token: $CSRF" \
+            -H "Origin: http://127.0.0.1:8080" | tee st.log
+          # A filter that silently matches nothing lets the fuzzer log itself out, and the
+          # remaining operations are then only exercised anonymously. Treat that as a failure.
+          if grep -qE "Authentication failed|Unmatched filters" st.log; then
+            echo "Schemathesis did not run authenticated across all operations"; exit 1
+          fi
       - name: Trivy image scan (HIGH/CRITICAL, fixable)
         run: |
           for image in cloudscope-api:local cloudscope-web:local; do

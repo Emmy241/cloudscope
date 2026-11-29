@@ -86,7 +86,7 @@ export const api = {
     request<T>("GET", path, undefined, signal ? { signal } : {}),
   post: <T>(path: `/api/${string}`, body?: unknown) => request<T>("POST", path, body),
   patch: <T>(path: `/api/${string}`, body: unknown) => request<T>("PATCH", path, body),
-  delete: (path: `/api/${string}`) => request<undefined>("DELETE", path),
+  delete: (path: `/api/${string}`, body?: unknown) => request<undefined>("DELETE", path, body),
   raw: request,
 };
 
@@ -100,6 +100,59 @@ export function apiGet<T>(path: `/api/${string}`, signal?: AbortSignal): Promise
 }
 
 // --- API types (mirror app/schemas.py) ---------------------------------------------------
+
+export type WorkspaceRole = "viewer" | "analyst" | "owner";
+
+export interface User {
+  id: string;
+  email: string;
+  display_name: string;
+}
+
+export interface SessionInfo {
+  user: User;
+  csrf_token: string;
+  expires_at: string;
+}
+
+export interface Workspace {
+  id: string;
+  name: string;
+  slug: string;
+  is_demo: boolean;
+  created_at: string;
+  my_role: WorkspaceRole;
+  my_permissions: string[];
+}
+
+export interface Member {
+  user_id: string;
+  email: string;
+  display_name: string;
+  role: WorkspaceRole;
+  added_at: string;
+}
+
+export interface AuditEvent {
+  id: string;
+  occurred_at: string;
+  actor_type: "user" | "system";
+  actor_id: string | null;
+  action: string;
+  outcome: "success" | "denied" | "failure";
+  resource_type: string | null;
+  resource_id: string | null;
+  correlation_id: string | null;
+  details: Record<string, unknown>;
+}
+
+/** Dry-run result of a destructive action (ADR-009). */
+export interface RemovalPreview {
+  impact: Record<string, unknown>;
+  confirm_token: string;
+  expires_at: string;
+  confirm_with: string;
+}
 
 export interface Readiness {
   status: "ready" | "unavailable";

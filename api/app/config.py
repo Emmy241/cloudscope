@@ -10,10 +10,10 @@ from __future__ import annotations
 import re
 from enum import StrEnum
 from functools import lru_cache
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 _PLACEHOLDER_MARKERS = ("change-me", "changeme", "replace-me", "example", "secret-key")
 
@@ -42,6 +42,35 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     session_cookie_secure: bool = True
     db_connect_timeout_seconds: int = Field(default=3, ge=1, le=30)
+
+    # Sessions (cookie sessions + HMAC CSRF, ADR-002)
+    session_idle_minutes: int = Field(default=30, ge=5, le=24 * 60)
+    session_absolute_hours: int = Field(default=8, ge=1, le=72)
+    # Browser origins allowed to make state-changing requests (checked against Origin header).
+    allowed_origins: Annotated[list[str], NoDecode] = [
+        "http://127.0.0.1:8080",
+        "http://localhost:8080",
+        "http://127.0.0.1:5173",
+        "http://localhost:5173",
+    ]
+    login_attempts_per_minute: int = Field(default=5, ge=1, le=100)
+
+    @field_validator("allowed_origins", mode="before")
+    @classmethod
+    def _split_origins(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [v.strip() for v in value.split(",") if v.strip()]
+        return value
+
+    @field_validator("allowed_origins")
+    @classmethod
+    def _valid_origins(cls, value: list[str]) -> list[str]:
+        for origin in value:
+            if origin == "*" or not origin.startswith(("http://", "https://")):
+                raise ValueError("each origin must be an explicit http(s)://host[:port]")
+            if origin.endswith("/") or origin.count("/") > 2:
+                raise ValueError("origins must not include a path or trailing slash")
+        return value
 
     # AWS mode (ADR-005) is off unless the operator enables it AND names the only account IDs
     # whose roles CloudScope may assume. Neither can be changed from the UI or API.
@@ -84,6 +113,8 @@ class Settings(BaseSettings):
                 raise ValueError("session_cookie_secure must be true in production")
             if self.log_level == "DEBUG":
                 raise ValueError("log_level DEBUG is not allowed in production")
+            if any(not o.startswith("https://") for o in self.allowed_origins):
+                raise ValueError("allowed_origins must all be https:// in production")
         if self.aws_mode_enabled and not self.aws_account_allowlist:
             raise ValueError("aws_mode_enabled needs allowed_aws_account_ids")
         return self

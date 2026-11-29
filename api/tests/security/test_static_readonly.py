@@ -92,8 +92,18 @@ def test_read_only_calls_and_ordinary_python_pass(in_sdk_package: bool) -> None:
         assert found == []
 
 
-def test_no_write_name_is_allowlisted() -> None:
-    assert guard.ALLOWED_METHODS == {}
+def test_the_allowlist_is_only_the_two_cookie_methods() -> None:
+    """Our own helpers are renamed (register_user, not create_user); only framework methods
+    that cannot be renamed are allowed, each with a reason."""
+    assert set(guard.ALLOWED_METHODS) == {"set_cookie", "delete_cookie"}
+    assert all("Starlette" in reason for reason in guard.ALLOWED_METHODS.values())
+
+
+def test_the_allowlist_never_applies_inside_the_sdk_package() -> None:
+    source = "def f(r):\n    r.set_cookie('a', 'b')\n    r.delete_cookie('a')\n"
+    assert guard.check_source(source, "x.py") == []
+    inside = guard.check_source(source, "x.py", in_sdk_package=True)
+    assert [v.detail for v in inside] == [".set_cookie", ".delete_cookie"]
 
 
 def test_a_guard_without_rules_would_fail_this_suite(monkeypatch: pytest.MonkeyPatch) -> None:

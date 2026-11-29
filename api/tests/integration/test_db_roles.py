@@ -1,6 +1,6 @@
-"""The least-privilege runtime role (ADR-004) exists from M0: it can connect and read the
-schema version, but cannot create, alter or drop anything, or escalate itself. Audit-trail
-append-only checks join this file in M1 when the audit table arrives."""
+"""The least-privilege runtime role (ADR-004): the application works through it, it cannot
+create, alter or drop anything or escalate itself, and audit tampering is refused by
+PostgreSQL privileges (not only by triggers, which the owner could disable)."""
 
 from __future__ import annotations
 
@@ -9,13 +9,16 @@ from collections.abc import Iterator
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
-from sqlalchemy import Engine, create_engine, make_url, text
+from sqlalchemy import Connection, Engine, create_engine, make_url, text
 from sqlalchemy.exc import DBAPIError, OperationalError, ProgrammingError
 
 from app.config import Settings
 from app.db import Database
 from app.db_roles import RoleConfigError, provision_app_role
 from app.main import create_app
+from app.services import auth as auth_service
+from app.services import workspaces as workspace_service
+from tests.integration.conftest import PASSWORD
 
 pytestmark = pytest.mark.integration
 
@@ -36,17 +39,75 @@ def app_engine(database: Database, pg_settings: Settings) -> Iterator[Engine]:
     engine.dispose()
 
 
-def test_application_is_ready_as_the_runtime_role(
-    app_engine: Engine, pg_settings: Settings
-) -> None:
+def test_application_works_as_the_runtime_role(app_engine: Engine, pg_settings: Settings) -> None:
     settings = pg_settings.model_copy(update={"database_url": SecretStr(role_url(pg_settings))})
     database = Database(settings)
+    with database.session_factory() as db:
+        owner = auth_service.register_user(
+            db, email="role@test.cloudscope.local", display_name="Role", password=PASSWORD
+        )
+        workspace = workspace_service.create(db, name="Role", slug="role-workspace", owner=owner)
+        auth_service.register_user(
+            db, email="member@test.cloudscope.local", display_name="M", password=PASSWORD
+        )
     app = create_app(settings, database=database)
     with TestClient(app) as c:
         assert c.get("/api/readyz").status_code == 200
+        login = c.post(
+            "/api/auth/login", json={"email": "role@test.cloudscope.local", "password": PASSWORD}
+        )
+        assert login.status_code == 200
+        added = c.post(
+            f"/api/workspaces/{workspace.id}/members",
+            json={"email": "member@test.cloudscope.local", "role": "viewer"},
+            headers={"X-CSRF-Token": login.json()["csrf_token"]},
+        )
+        assert added.status_code == 201
+        assert c.get(f"/api/workspaces/{workspace.id}/audit").json()
+    database.dispose()
     with app_engine.connect() as conn:
         assert conn.execute(text("SELECT current_user")).scalar() == ROLE
-        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0001"
+        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0002"
+
+
+def _probe_audit_row(conn: Connection) -> None:
+    conn.execute(
+        text(
+            "INSERT INTO audit_events (id, actor_type, action, outcome, details) VALUES "
+            "(gen_random_uuid(), 'system', 'probe', 'success', '{}')"
+        )
+    )
+    conn.commit()
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "UPDATE audit_events SET action = 'tampered'",
+        "DELETE FROM audit_events",
+        "TRUNCATE audit_events",
+        "ALTER TABLE audit_events DISABLE TRIGGER ALL",
+        "DROP TRIGGER audit_events_no_update_delete ON audit_events",
+        "DROP TABLE audit_events",
+        "DROP TABLE users",
+    ],
+)
+def test_runtime_role_cannot_tamper_with_audit(app_engine: Engine, statement: str) -> None:
+    with app_engine.connect() as conn:
+        _probe_audit_row(conn)
+        with pytest.raises((ProgrammingError, DBAPIError)) as excinfo:
+            conn.execute(text(statement))
+            conn.commit()
+        message = str(excinfo.value).lower()
+        assert "permission denied" in message or "must be" in message
+
+
+def test_runtime_role_can_insert_and_read_audit(app_engine: Engine) -> None:
+    with app_engine.connect() as conn:
+        _probe_audit_row(conn)
+        assert conn.execute(
+            text("SELECT count(*) FROM audit_events WHERE action = 'probe'")
+        ).scalar()
 
 
 @pytest.mark.parametrize(

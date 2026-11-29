@@ -24,6 +24,10 @@ rules:
       # SQLAlchemy's own module functions (create_engine) are database plumbing, not AWS.
       # Semgrep resolves `from sqlalchemy import create_engine` to this form.
       - pattern-not: sqlalchemy.$METHOD
+      # Starlette's cookie API (the session cookie). Mirrors ALLOWED_METHODS in
+      # api/tests/security/readonly_guard.py, which also keeps them banned in the SDK package.
+      - pattern-not: $R.set_cookie
+      - pattern-not: $R.delete_cookie
       - metavariable-regex:
           metavariable: $METHOD
           regex: '^(put_|create_|delete_|update_|attach_|detach_|tag_|untag_|set_|modify_|upload_|start_|stop_)|^invoke(_async)?$'

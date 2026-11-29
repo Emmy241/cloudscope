@@ -50,9 +50,13 @@ WRITE_EXACT = frozenset({"invoke", "invoke_async"})
 SDK_MODULES = ("boto3", "botocore")
 SDK_PACKAGE = ("app", "collector", "aws")
 
-# Non-AWS methods in app/ that happen to share a prefix. Each needs a reason; none may be an
-# AWS SDK operation. Kept empty unless genuinely needed.
-ALLOWED_METHODS: dict[str, str] = {}
+# Third-party framework methods outside app/collector/aws/ that share a write-style prefix and
+# cannot be renamed. Our own helpers are renamed instead. Each entry needs a reason, none is
+# an AWS SDK operation, and the allowlist never applies inside the SDK package.
+ALLOWED_METHODS: dict[str, str] = {
+    "set_cookie": "Starlette Response API: issues the session cookie",
+    "delete_cookie": "Starlette Response API: clears the session cookie on logout",
+}
 
 
 @dataclass(frozen=True)
@@ -67,7 +71,7 @@ class Violation:
 
 
 def _is_write_name(name: str, in_sdk_package: bool) -> bool:
-    if name in ALLOWED_METHODS:
+    if name in ALLOWED_METHODS and not in_sdk_package:
         return False
     if name in WRITE_EXACT or name.startswith(WRITE_PREFIXES):
         return True

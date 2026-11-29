@@ -22,6 +22,18 @@ ROUTES: dict[tuple[str, str], Kind] = {
     ("GET", "/api/healthz"): "probe",
     ("GET", "/api/readyz"): "probe",
     ("GET", "/api/capabilities"): "probe",
+    # M1: sessions, workspaces, members, audit
+    ("POST", "/api/auth/login"): "app_write",
+    ("POST", "/api/auth/logout"): "app_write",
+    ("GET", "/api/auth/session"): "read",
+    ("GET", "/api/workspaces"): "read",
+    ("GET", "/api/workspaces/{workspace_id}"): "read",
+    ("GET", "/api/workspaces/{workspace_id}/members"): "read",
+    ("POST", "/api/workspaces/{workspace_id}/members"): "app_write",
+    ("PATCH", "/api/workspaces/{workspace_id}/members/{user_id}"): "app_write",
+    ("POST", "/api/workspaces/{workspace_id}/members/{user_id}/delete-preview"): "app_write",
+    ("DELETE", "/api/workspaces/{workspace_id}/members/{user_id}"): "app_write",
+    ("GET", "/api/workspaces/{workspace_id}/audit"): "read",
 }
 
 FORBIDDEN_WORDS = re.compile(r"remediat|apply|fix|execute|mutate|terminate", re.IGNORECASE)

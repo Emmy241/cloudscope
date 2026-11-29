@@ -31,6 +31,7 @@ Six independent layers enforce read-only operation. Each one has its own test, a
 
 ## Consequences
 
-* A non-AWS helper whose name starts with a banned prefix has to be renamed. `ALLOWED_METHODS` stays empty, and a test asserts that.
+* A non-AWS helper whose name starts with a banned prefix has to be renamed (M1: `create_user` became `register_user`).
+* Third-party methods that can't be renamed may be allowed with a reason, outside the SDK package only. As of M1 there are exactly two: Starlette's `set_cookie` and `delete_cookie`, for the session cookie. A test pins that list, and another proves the allowance never applies inside `app/collector/aws/`. The Semgrep rule excludes the same two names, matched exactly.
 * Prefixes such as `add_`/`remove_`/`enable_` are banned only inside `app/collector/aws/`. Elsewhere they are ordinary Python, and the SDK can't be imported there anyway.
 * Static analysis can't see every dynamic dispatch, such as `getattr` with a computed name. L3 (the runtime hook) and L1/L2 (credentials) cover that.

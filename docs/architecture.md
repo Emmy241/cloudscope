@@ -24,6 +24,17 @@ Non-root images, a read-only root filesystem with a `tmpfs` at `/tmp`, `cap_drop
 * **Validation errors** echo field locations and messages, never the submitted input.
 * **Redaction.** `app/security/redaction.py` covers logs, and later audit details and exports. It works by key (anything named like a password, token, secret or credential) and by pattern: bearer tokens, JWTs, credentials in URLs, AWS access key IDs (keeping the prefix and last 4 characters), STS session tokens, SigV4 signatures and PEM private keys.
 
+## Sessions, workspaces and authorisation (M1, ADR-002)
+
+* **Sessions.** Server-side, hashed, behind an HttpOnly SameSite=Strict cookie, and rotated on login. Every state-changing request needs the HMAC CSRF token bound to the session and an allowed `Origin`.
+* **Workspaces.** `require_workspace(permission)` resolves the workspace from the caller's membership. A non-member gets the same 404 as for a missing workspace, and a member without the permission gets 403.
+* **Roles** form a ladder: viewer (`workspace.read`) < analyst (`+ analysis.run`) < owner (`+ members.manage`, `audit.read`, `data.delete`). The last owner can't be demoted or removed; the owner rows are locked during the check.
+* **Audit.** Each material action writes an audit row in the same transaction. The table is append-only through triggers plus the runtime role's grants (ADR-004).
+
+## Destructive actions (ADR-009)
+
+Preview (`POST …/delete-preview`) returns the impact and an HMAC token bound to the user, action, resource, impact hash and a 5-minute expiry. Confirm (`DELETE …` with the token and the typed value) recomputes the impact, so a stale preview is refused with 409. The deletion and its audit row commit together.
+
 ## Probes
 
 | Route | Purpose |

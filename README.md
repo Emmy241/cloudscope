@@ -2,14 +2,20 @@
 
 A **read-only** AWS analyser. It inventories IAM identities, policies and selected resource exposure, then produces explainable findings and identity-to-resource attack paths. Every conclusion separates what was **observed** from what was **inferred**.
 
-> **Status: M0 (foundation and read-only guardrails).**
+> **Status: M1 (workspaces, isolation, audit).**
+> * Users are created by the CLI, with cookie sessions, HMAC CSRF, an Origin allowlist, Argon2id and login rate limits.
+> * Workspaces have a viewer < analyst < owner ladder, enforced server-side on every route. An authorisation matrix covers every route against 6 caller types, with no existence oracle.
+> * The audit trail is append-only.
+> * **Destructive actions follow a protocol** (ADR-009): a dry-run preview shows the exact impact and issues a 5-minute token bound to the user, the resource and that impact. Confirming needs the token and a typed confirmation. Member removal is the first action to use it.
+>
+> **Earlier, M0 (foundation and read-only guardrails).**
 > * **Offline stack:** the compose stack runs with no internet egress for the API. CI proves this with connection probes plus a positive control.
 > * **Read-only by construction:** this is enforced before any AWS code exists.
 >   * A static guard (an AST test plus Semgrep rules, each proven against planted violations) bans write-style SDK calls, `boto3`/`botocore` imports outside `app/collector/aws/`, `endpoint_url=` overrides and `boto3.resource`.
 >   * A route-inventory test fails on any unclassified or remediation-named route.
 > * **Other foundations:** configuration is validated fail-fast (AWS mode off unless the operator enables it with an account allowlist), health and readiness probes, redaction that covers AWS key, session-token, signature and PEM shapes, the owner/runtime database-role split, and a hardened compose stack.
 >
-> Accounts, collection, rules and attack paths arrive in M1–M7 ([PLAN.md](PLAN.md)). All data is synthetic, and CloudScope never touches a cloud account unless an operator explicitly configures AWS mode.
+> Accounts, collection, rules and attack paths arrive in M2–M7 ([PLAN.md](PLAN.md)). All data is synthetic, and CloudScope never touches a cloud account unless an operator explicitly configures AWS mode.
 
 ## Quick start
 
