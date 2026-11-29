@@ -1,6 +1,6 @@
 # CloudScope — Architecture & Implementation Plan
 
-Status: **Plan accepted 2026-11-28 with all recommendations: fixture upload allowed; no AWS sandbox, so AWS mode is labelled "verified against test stubs only"; the hygiene rules are kept; remediation is prose plus example JSON. M0 merged; M1 complete locally (2026-11-29).**
+Status: **Plan accepted 2026-11-28 with all recommendations: fixture upload allowed; no AWS sandbox, so AWS mode is labelled "verified against test stubs only"; the hygiene rules are kept; remediation is prose plus example JSON. M0–M1 merged; M2 complete locally (2026-11-29).**
 Scope: the MVP defined in `SPEC.md`. Roadmap weeks 7–9.
 Rule: build and test one milestone at a time, each on its own branch and PR, merged by the user once CI is green. A milestone is done only when its exit tests pass and its report has been written (files changed, behaviour, tests run, results, known gaps, next task).
 
@@ -99,7 +99,7 @@ worker:
 | L5 API surface | No route can change cloud state. A route-inventory snapshot test fails if any route is added without being classified, and no route name or path contains `remediat`, `apply`, `fix` or `execute`. | `test_route_inventory.py` (it also feeds the authz matrix) |
 | L6 Network | The default stack has no egress, and AWS mode is an explicit opt-in. | CI `containers` job: api cannot reach the internet |
 
-**Allowlisted operations (complete MVP list):** `sts:GetCallerIdentity`, `sts:AssumeRole` (source session only), `iam:GetAccountAuthorizationDetails`, `iam:ListAccessKeys`, `iam:GetAccessKeyLastUsed`, `iam:GetAccountPasswordPolicy`, `iam:ListAccountAliases`, `s3:ListBuckets`, `s3:GetBucketLocation`, `s3:GetBucketPublicAccessBlock`, `s3:GetBucketPolicyStatus`, `s3:GetBucketPolicy`, `s3:GetBucketAcl`, `s3:GetBucketEncryption`, `s3control:GetPublicAccessBlock`, `cloudtrail:DescribeTrails`, `cloudtrail:GetTrailStatus`, `cloudtrail:GetEventSelectors`. No object reads, secrets, parameters or credential-report calls.
+**Allowlisted operations (complete MVP list):** `sts:GetCallerIdentity`, `sts:AssumeRole` (source session only), `iam:GetAccountAuthorizationDetails`, `iam:ListAccessKeys`, `iam:GetAccessKeyLastUsed`, `iam:GetAccountPasswordPolicy`, `iam:ListAccountAliases`, `s3:ListBuckets`, `s3:GetBucketLocation`, `s3:GetBucketPublicAccessBlock`, `s3:GetBucketPolicyStatus`, `s3:GetBucketPolicy`, `s3:GetBucketAcl`, `s3:GetBucketEncryption`, `s3control:GetPublicAccessBlock`, `cloudtrail:DescribeTrails`, `cloudtrail:GetTrailStatus`, `cloudtrail:GetEventSelectors`, and **`s3:GetBucketTagging`** (added at M2: §1.8 targets buckets tagged `cloudscope:sensitive=true`, which needs the tags; only that one tag is ever kept, since other tag values are free text). No object reads, secrets, parameters or credential-report calls.
 
 ### 1.5 Credential model (ADR-005)
 

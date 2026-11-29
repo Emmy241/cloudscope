@@ -10,6 +10,8 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY app ./app
 COPY migrations ./migrations
 COPY alembic.ini ./
+# Built-in synthetic scenarios (data only; the builder script is not shipped).
+COPY fixtures/scenarios ./fixtures/scenarios
 
 FROM python:3.12.16-slim-trixie AS runtime
 # Base images lag distro security fixes; apply them at build time.

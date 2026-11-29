@@ -125,3 +125,132 @@ class AuditEventOut(BaseModel):
     resource_id: str | None
     correlation_id: str | None
     details: dict[str, Any]
+
+
+# --- M2: scenarios, bundles, accounts, preflight, runs, inventory ---------------------------
+
+Label = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=80, pattern=r"^[\w .:()-]+$"),
+]
+
+
+class ScenarioOut(BaseModel):
+    key: str
+    title: str
+    description: str
+    account_id: str
+    regions: list[str]
+    synthetic: bool = True
+
+
+class BundleOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    scenario: str
+    title: str
+    account_id: str
+    sha256: str
+    size_bytes: int
+    created_at: datetime
+
+
+class AccountCreate(StrictModel):
+    label: Label
+    scenario_key: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9-]{1,63}$")
+    fixture_bundle_id: uuid.UUID | None = None
+
+
+class PreflightOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    status: str
+    caller_account_id: str | None
+    caller_arn: str | None
+    alias: str | None
+    regions: list[str]
+    synthetic: bool
+    checked_at: datetime
+    expires_at: datetime
+
+
+class RunSummaryOut(BaseModel):
+    id: uuid.UUID
+    number: int
+    status: str
+    requested_at: datetime
+    finished_at: datetime | None
+
+
+class AccountOut(BaseModel):
+    id: uuid.UUID
+    label: str
+    mode: str
+    aws_account_id: str
+    role_arn: str | None
+    regions: list[str]
+    source: str
+    created_at: datetime
+    health: str = Field(description="ready | preflight_required | preflight_failed")
+    preflight: PreflightOut | None
+    latest_run: RunSummaryOut | None
+
+
+class RunStart(StrictModel):
+    confirm_account_id: str = Field(max_length=32)
+
+
+class CallOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    position: int
+    operation: str
+    target: str | None
+    region: str | None
+    outcome: str
+    pages: int
+    items: int
+    error_code: str | None
+    absent: bool
+
+
+class RunOut(BaseModel):
+    id: uuid.UUID
+    account_id: uuid.UUID
+    account_label: str
+    number: int
+    status: str
+    mode: str
+    scope: dict[str, Any]
+    requested_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+    collector_version: str | None
+    coverage: dict[str, Any] | None
+    failure_reason: str | None
+    inventory_counts: dict[str, int] | None
+    collected_at: datetime | None
+
+
+class RunDetailOut(RunOut):
+    calls: list[CallOut]
+
+
+class InventoryItemOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    kind: str
+    natural_key: str
+    arn: str | None
+    name: str
+    attributes: dict[str, Any]
+
+
+class InventoryPageOut(BaseModel):
+    items: list[InventoryItemOut]
+    total: int
+    counts: dict[str, int]
+
+
+class AccountRemoval(StrictModel):
+    confirm_token: str = Field(max_length=128)
+    confirm: str = Field(max_length=32)

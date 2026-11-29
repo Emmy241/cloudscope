@@ -51,18 +51,26 @@ async function request<T>(
     signal?: AbortSignal;
     allowStatus?: number[];
     skipAuthHandler?: boolean;
+    /** Send this text as the JSON body unchanged (uploads: the server validates raw bytes). */
+    rawBody?: string;
   } = {},
 ): Promise<T> {
   const timeout = AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
   const headers: Record<string, string> = { Accept: "application/json" };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (body !== undefined || options.rawBody !== undefined) {
+    headers["Content-Type"] = "application/json";
+  }
   if (method !== "GET" && csrfToken) headers["X-CSRF-Token"] = csrfToken;
 
   const resp = await fetch(path, {
     method,
     credentials: "same-origin",
     headers,
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    ...(options.rawBody !== undefined
+      ? { body: options.rawBody }
+      : body !== undefined
+        ? { body: JSON.stringify(body) }
+        : {}),
     signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
   });
 
@@ -87,6 +95,8 @@ export const api = {
   post: <T>(path: `/api/${string}`, body?: unknown) => request<T>("POST", path, body),
   patch: <T>(path: `/api/${string}`, body: unknown) => request<T>("PATCH", path, body),
   delete: (path: `/api/${string}`, body?: unknown) => request<undefined>("DELETE", path, body),
+  postRaw: <T>(path: `/api/${string}`, text: string) =>
+    request<T>("POST", path, undefined, { rawBody: text }),
   raw: request,
 };
 
@@ -152,6 +162,117 @@ export interface RemovalPreview {
   confirm_token: string;
   expires_at: string;
   confirm_with: string;
+}
+
+export interface Scenario {
+  key: string;
+  title: string;
+  description: string;
+  account_id: string;
+  regions: string[];
+  synthetic: boolean;
+}
+
+export interface FixtureBundle {
+  id: string;
+  scenario: string;
+  title: string;
+  account_id: string;
+  sha256: string;
+  size_bytes: number;
+  created_at: string;
+}
+
+export interface Preflight {
+  id: string;
+  status: "ok" | "mismatch" | "failed";
+  caller_account_id: string | null;
+  caller_arn: string | null;
+  alias: string | null;
+  regions: string[];
+  synthetic: boolean;
+  checked_at: string;
+  expires_at: string;
+}
+
+export interface RunSummary {
+  id: string;
+  number: number;
+  status: RunStatus;
+  requested_at: string;
+  finished_at: string | null;
+}
+
+export type RunStatus = "queued" | "running" | "completed" | "partial" | "failed" | "cancelled";
+
+export interface CloudAccount {
+  id: string;
+  label: string;
+  mode: "fixture" | "aws";
+  aws_account_id: string;
+  role_arn: string | null;
+  regions: string[];
+  source: string;
+  created_at: string;
+  health: "ready" | "preflight_required" | "preflight_failed";
+  preflight: Preflight | null;
+  latest_run: RunSummary | null;
+}
+
+export interface Coverage {
+  calls: number;
+  by_outcome: Record<string, number>;
+  complete: boolean;
+  gaps: { operation: string; target: string | null; outcome: string; code: string | null }[];
+}
+
+export interface Run {
+  id: string;
+  account_id: string;
+  account_label: string;
+  number: number;
+  status: RunStatus;
+  mode: string;
+  scope: Record<string, unknown>;
+  requested_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  collector_version: string | null;
+  coverage: Coverage | null;
+  failure_reason: string | null;
+  inventory_counts: Record<string, number> | null;
+  collected_at: string | null;
+}
+
+export interface CollectionCall {
+  position: number;
+  operation: string;
+  target: string | null;
+  region: string | null;
+  outcome: "ok" | "denied" | "throttled" | "truncated" | "error";
+  pages: number;
+  items: number;
+  error_code: string | null;
+  absent: boolean;
+}
+
+export interface RunDetail extends Run {
+  calls: CollectionCall[];
+}
+
+export interface InventoryItem {
+  id: string;
+  kind: string;
+  natural_key: string;
+  arn: string | null;
+  name: string;
+  attributes: Record<string, unknown>;
+}
+
+export interface InventoryPage {
+  items: InventoryItem[];
+  total: number;
+  counts: Record<string, number>;
 }
 
 export interface Readiness {

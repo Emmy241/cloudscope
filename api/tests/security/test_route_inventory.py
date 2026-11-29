@@ -34,9 +34,30 @@ ROUTES: dict[tuple[str, str], Kind] = {
     ("POST", "/api/workspaces/{workspace_id}/members/{user_id}/delete-preview"): "app_write",
     ("DELETE", "/api/workspaces/{workspace_id}/members/{user_id}"): "app_write",
     ("GET", "/api/workspaces/{workspace_id}/audit"): "read",
+    # M2: scenarios, bundles, accounts (fixture mode), preflight, runs, inventory.
+    # Preflight and runs read the (synthetic) source; nothing here writes to a cloud.
+    ("GET", "/api/workspaces/{workspace_id}/scenarios"): "read",
+    ("GET", "/api/workspaces/{workspace_id}/fixture-bundles"): "read",
+    ("POST", "/api/workspaces/{workspace_id}/fixture-bundles"): "app_write",
+    ("GET", "/api/workspaces/{workspace_id}/accounts"): "read",
+    ("POST", "/api/workspaces/{workspace_id}/accounts"): "app_write",
+    ("GET", "/api/workspaces/{workspace_id}/accounts/{account_id}"): "read",
+    ("POST", "/api/workspaces/{workspace_id}/accounts/{account_id}/preflight"): "app_write",
+    ("POST", "/api/workspaces/{workspace_id}/accounts/{account_id}/runs"): "app_write",
+    ("POST", "/api/workspaces/{workspace_id}/accounts/{account_id}/delete-preview"): "app_write",
+    ("DELETE", "/api/workspaces/{workspace_id}/accounts/{account_id}"): "app_write",
+    ("GET", "/api/workspaces/{workspace_id}/runs"): "read",
+    ("GET", "/api/workspaces/{workspace_id}/runs/{run_id}"): "read",
+    ("GET", "/api/workspaces/{workspace_id}/runs/{run_id}/inventory"): "read",
+    ("GET", "/api/workspaces/{workspace_id}/runs/{run_id}/inventory/{item_id}"): "read",
 }
 
-FORBIDDEN_WORDS = re.compile(r"remediat|apply|fix|execute|mutate|terminate", re.IGNORECASE)
+# Whole words (separated by / - _ { or a case change), so "fixture" is not "fix" while
+# "apply-fix", "remediate" and "remediation" are all caught.
+FORBIDDEN_WORDS = re.compile(
+    r"(?<![a-z])(remediat[a-z]*|apply|fix|fixes|execute|mutate|terminate)(?![a-z])",
+    re.IGNORECASE,
+)
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
@@ -74,6 +95,19 @@ def test_writes_only_touch_cloudscope_records() -> None:
 
 
 def test_forbidden_word_check_works() -> None:
-    for path in ("/api/findings/{id}/remediate", "/api/apply-fix", "/api/runs/{id}/execute"):
-        assert FORBIDDEN_WORDS.search(path)
-    assert not FORBIDDEN_WORDS.search("/api/workspaces/{workspace_id}/findings")
+    for path in (
+        "/api/findings/{id}/remediate",
+        "/api/findings/{id}/remediation",
+        "/api/apply-fix",
+        "/api/runs/{id}/execute",
+        "apply_fix_api_findings_post",
+        "/api/fix",
+    ):
+        assert FORBIDDEN_WORDS.search(path), path
+    for path in (
+        "/api/workspaces/{workspace_id}/findings",
+        "/api/workspaces/{workspace_id}/fixture-bundles",
+        "upload_fixture_bundle_api_workspaces__workspace_id__fixture_bundles_post",
+        "/api/fixed-assets",
+    ):
+        assert not FORBIDDEN_WORDS.search(path), path

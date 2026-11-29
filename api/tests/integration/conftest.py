@@ -5,11 +5,13 @@ import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
+from alembic.script import ScriptDirectory
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import text
@@ -19,6 +21,7 @@ from app.db import Database
 from app.main import create_app
 from app.models import User, Workspace, WorkspaceRole
 from app.services import auth as auth_service
+from app.services import runs as run_service
 from app.services import workspaces as workspace_service
 from tests.conftest import make_settings
 
@@ -42,6 +45,15 @@ def alembic_config(url: str) -> Config:
     cfg.set_main_option("script_location", str(API_ROOT / "migrations"))
     cfg.attributes["database_url"] = url
     return cfg
+
+
+def migration_head() -> str:
+    """The latest revision in migrations/ (so tests need no edit when one is added)."""
+    head = ScriptDirectory.from_config(
+        alembic_config("postgresql+psycopg://unused")
+    ).get_current_head()
+    assert head is not None
+    return head
 
 
 @pytest.fixture(scope="session")
@@ -171,6 +183,37 @@ class World:
             workspace_service.add_member(
                 db, actor=owner, workspace=workspace, email=user.email, role=role
             )
+
+    def process_runs(self) -> list[uuid.UUID]:
+        """Drive the run worker until no run is queued (tests do not start the thread)."""
+        secret = self.app.state.settings.secret_key.get_secret_value()
+        done = []
+        with self.database.session_factory() as db:
+            while (run_id := run_service.process_next(db, secret_key=secret)) is not None:
+                done.append(run_id)
+        return done
+
+    def fixture_run(
+        self, actor: Actor, workspace_id: uuid.UUID | str, scenario: str, label: str | None = None
+    ) -> dict[str, Any]:
+        """Register a fixture account, preflight it, queue a run with the typed account ID and
+        process it, all through the API. Returns the finished run (detail)."""
+        base = f"/api/workspaces/{workspace_id}"
+        account = actor.post(
+            f"{base}/accounts", json={"label": label or scenario, "scenario_key": scenario}
+        )
+        assert account.status_code == 201, account.text
+        account_id = account.json()["id"]
+        check = actor.post(f"{base}/accounts/{account_id}/preflight")
+        assert check.status_code == 200, check.text
+        run = actor.post(
+            f"{base}/accounts/{account_id}/runs",
+            json={"confirm_account_id": check.json()["caller_account_id"]},
+        )
+        assert run.status_code == 201, run.text
+        self.process_runs()
+        detail: dict[str, Any] = actor.get(f"{base}/runs/{run.json()['id']}").json()
+        return detail
 
     def close(self) -> None:
         for c in self._clients:

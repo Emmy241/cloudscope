@@ -166,14 +166,10 @@ describe("shell", () => {
     const nav = within(await screen.findByRole("complementary", { name: "Primary" }));
     expect(nav.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
     expect(nav.getByRole("link", { name: "Settings" })).toBeInTheDocument();
-    for (const label of [
-      "Accounts",
-      "Inventory",
-      "Findings",
-      "Attack Paths",
-      "Analysis Runs",
-      "Reports",
-    ]) {
+    for (const label of ["Accounts", "Inventory", "Analysis Runs"]) {
+      expect(nav.getByRole("link", { name: label })).toBeInTheDocument();
+    }
+    for (const label of ["Findings", "Attack Paths", "Reports"]) {
       expect(nav.getByText(label).closest("[aria-disabled]")).not.toBeNull();
     }
     expect(await screen.findByText("Available")).toBeInTheDocument();
