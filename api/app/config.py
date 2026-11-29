@@ -80,6 +80,8 @@ class Settings(BaseSettings):
     # whose roles CloudScope may assume. Neither can be changed from the UI or API.
     aws_mode_enabled: bool = False
     allowed_aws_account_ids: str = ""
+    # CloudScope's own (source) account, shown as the principal in the trust-policy snippet.
+    aws_source_account_id: str = Field(default="", pattern=r"^(\d{12})?$")
 
     @field_validator("allowed_aws_account_ids")
     @classmethod

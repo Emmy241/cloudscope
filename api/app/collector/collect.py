@@ -41,6 +41,14 @@ _ITEMS: dict[str, tuple[str, ...]] = {
 }
 
 
+_MORE_MARKERS = ("Marker", "NextMarker", "NextToken", "NextContinuationToken", "ContinuationToken")
+
+
+def _has_more(page: dict[str, Any]) -> bool:
+    """AWS pagination markers: IAM uses IsTruncated + Marker, others NextToken and similar."""
+    return page.get("IsTruncated") is True or any(page.get(m) for m in _MORE_MARKERS)
+
+
 def _count(operation: str, page: dict[str, Any]) -> int:
     fields = _ITEMS.get(operation)
     if fields is None:
@@ -63,11 +71,14 @@ class Collector:
         pages: list[dict[str, Any]] = []
         try:
             for page in self.api.pages(operation, target):
-                if len(pages) >= MAX_PAGES:
-                    record.outcome = "truncated"
-                    break
                 pages.append(page)
                 record.items += _count(operation, page)
+                if len(pages) >= MAX_PAGES:
+                    # Stop *before* requesting another page; the page's own continuation
+                    # marker says whether anything was left uncollected.
+                    if _has_more(page):
+                        record.outcome = "truncated"
+                    break
         except CallFailedError as exc:
             if exc.code in op.absent_codes:
                 record.absent = True

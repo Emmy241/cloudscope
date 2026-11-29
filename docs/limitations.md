@@ -1,6 +1,15 @@
 # Limitations
 
-Updated every milestone. At M2:
+Updated every milestone. At M3:
+
+* **AWS mode is verified against botocore Stubber responses only, never against a live account** (no sandbox, PLAN Q2). The contract tests prove the exact calls, parameters, pagination and error mapping, and that AWS mode produces the same inventory as fixture mode for the same data. Real-API behaviour (regional S3 redirects, eventual consistency, partition differences) is not exercised.
+* **Only the commercial `aws` partition is supported**, with a static region list. GovCloud and China are refused.
+* **Rotating `CLOUDSCOPE_SECRET_KEY` changes every account's ExternalId** (it is derived, ADR-005), so trust policies must be updated afterwards.
+* **S3 bucket calls go to the account's first region.** botocore's S3 region redirect handles buckets elsewhere; this has not been verified live.
+* **A throttled call keeps nothing.** After 5 adaptive retries, any pages already received for that call are dropped and the call is a coverage gap.
+* **AWS mode redacts secret-shaped values in collected metadata and counts them** (`secret_redactions` on the run). It does not reject the run, because cloud metadata is free text.
+
+At M2:
 
 * **Collection only.** M2 runs collect and normalise inventory. There are no findings or attack paths yet; those come in M4–M5.
 * **Fixture mode only.** AWS mode is configured off and the adapter arrives in M3. The six scenarios use AWS documentation account IDs and are labelled Synthetic everywhere.

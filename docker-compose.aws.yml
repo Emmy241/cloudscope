@@ -1,0 +1,20 @@
+# AWS mode override (docs/aws/aws-mode.md). Never used by CI or the demo.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.aws.yml up -d
+#
+# Adds, for the api only: an egress network (the default stack has none), the operator's AWS
+# config mounted read-only, and settings from .env.aws (git-ignored). CloudScope then assumes
+# only roles in CLOUDSCOPE_ALLOWED_AWS_ACCOUNT_IDS, with the read-only session policy.
+services:
+  api:
+    env_file: [.env, .env.aws]
+    environment:
+      AWS_CONFIG_FILE: /run/aws/config
+      AWS_SHARED_CREDENTIALS_FILE: /run/aws/credentials
+      AWS_EC2_METADATA_DISABLED: "true"
+    volumes:
+      - ${AWS_CONFIG_DIR:-~/.aws}:/run/aws:ro
+    networks: [app, aws-egress]
+
+networks:
+  aws-egress: {}

@@ -189,7 +189,13 @@ class World:
         secret = self.app.state.settings.secret_key.get_secret_value()
         done = []
         with self.database.session_factory() as db:
-            while (run_id := run_service.process_next(db, secret_key=secret)) is not None:
+            while (
+                run_id := run_service.process_next(
+                    db,
+                    secret_key=secret,
+                    aws_enabled=self.app.state.settings.aws_mode_enabled,
+                )
+            ) is not None:
                 done.append(run_id)
         return done
 

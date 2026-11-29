@@ -223,6 +223,9 @@ class CloudAccount(Base):
     )
     role_arn: Mapped[str | None] = mapped_column(String(600))
     regions: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    # AWS mode: the ExternalId is derived from the server secret (ADR-005); only its last
+    # four characters are stored, for display.
+    external_id_last4: Mapped[str | None] = mapped_column(String(4))
     created_by: Mapped[uuid.UUID | None] = mapped_column()
     created_at: Mapped[datetime] = _created_at()
 
@@ -244,6 +247,7 @@ class PreflightCheck(Base):
     alias: Mapped[str | None] = mapped_column(String(63))
     regions: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     synthetic: Mapped[bool] = mapped_column(nullable=False)
+    error_code: Mapped[str | None] = mapped_column(String(64))
     checked_by: Mapped[uuid.UUID | None] = mapped_column()
     checked_at: Mapped[datetime] = _created_at()
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

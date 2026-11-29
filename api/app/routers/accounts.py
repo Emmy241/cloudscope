@@ -14,6 +14,7 @@ from app.collector.fixture.bundle import MAX_BYTES, BundleError
 from app.models import AnalysisRun, CloudAccount
 from app.schemas import (
     AccountCreate,
+    AccountCreatedOut,
     AccountOut,
     AccountRemoval,
     BundleOut,
@@ -56,7 +57,8 @@ def _account_out(db: DbDep, account: CloudAccount) -> AccountOut:
         aws_account_id=account.aws_account_id,
         role_arn=account.role_arn,
         regions=list(account.regions),
-        source=account.scenario_key or "upload",
+        source=account.scenario_key or ("upload" if account.mode == "fixture" else "aws"),
+        external_id_last4=account.external_id_last4,
         created_at=account.created_at,
         health=health,
         preflight=PreflightOut.model_validate(check) if check else None,
@@ -141,17 +143,50 @@ def list_accounts(access: WorkspaceReader, db: DbDep) -> list[AccountOut]:
     return [_account_out(db, a) for a in svc.list_accounts(db, access.workspace.id)]
 
 
-@router.post("/accounts", response_model=AccountOut, status_code=status.HTTP_201_CREATED)
-def register_account(body: AccountCreate, access: Analyst, db: DbDep) -> AccountOut:
+@router.post(
+    "/accounts",
+    response_model=AccountCreatedOut,
+    status_code=status.HTTP_201_CREATED,
+    responses={409: {"description": "Label taken, or AWS mode disabled by the operator"}},
+)
+def register_account(
+    body: AccountCreate, access: Analyst, db: DbDep, settings: SettingsDep
+) -> AccountCreatedOut:
+    """Fixture mode: identity comes from the scenario. AWS mode: the role ARN's account must be
+    on the operator's allowlist; the response shows the ExternalId and trust policy once."""
+    external_id: str | None = None
     try:
-        account = svc.register_fixture_account(
-            db,
-            actor=access.user,
-            workspace=access.workspace,
-            label=body.label,
-            scenario_key=body.scenario_key,
-            fixture_bundle_id=body.fixture_bundle_id,
-        )
+        if body.mode == "aws":
+            if body.scenario_key or body.fixture_bundle_id:
+                raise svc.InvalidAwsAccountError("AWS accounts take a role ARN, not a scenario.")
+            account, external_id = svc.register_aws_account(
+                db,
+                actor=access.user,
+                workspace=access.workspace,
+                label=body.label,
+                role_arn=body.role_arn or "",
+                regions=list(body.regions or []),
+                aws_enabled=settings.aws_mode_enabled,
+                allowed_account_ids=settings.aws_account_allowlist,
+                secret_key=settings.secret_key.get_secret_value(),
+            )
+        else:
+            if body.role_arn or body.regions:
+                raise svc.InvalidAwsAccountError("Fixture accounts take a scenario, not a role.")
+            account = svc.register_fixture_account(
+                db,
+                actor=access.user,
+                workspace=access.workspace,
+                label=body.label,
+                scenario_key=body.scenario_key,
+                fixture_bundle_id=body.fixture_bundle_id,
+            )
+    except svc.AwsModeDisabledError:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "AWS mode is disabled by the operator."
+        ) from None
+    except svc.InvalidAwsAccountError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, exc.reason) from None
     except svc.NotFoundError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Scenario or bundle not found") from None
     except svc.ConflictError as exc:
@@ -160,7 +195,13 @@ def register_account(body: AccountCreate, access: Analyst, db: DbDep) -> Account
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, f"Bundle rejected: {exc.reason}"
         ) from None
-    return _account_out(db, account)
+    out = AccountCreatedOut(**_account_out(db, account).model_dump())
+    if external_id is not None:
+        out.external_id = external_id
+        out.trust_policy = svc.trust_policy_for(
+            settings.aws_source_account_id or "<YOUR-CLOUDSCOPE-SOURCE-ACCOUNT-ID>", external_id
+        )
+    return out
 
 
 @router.get("/accounts/{account_id}", response_model=AccountOut)
@@ -169,10 +210,19 @@ def get_account(account_id: uuid.UUID, access: WorkspaceReader, db: DbDep) -> Ac
 
 
 @router.post("/accounts/{account_id}/preflight", response_model=PreflightOut)
-def preflight(account_id: uuid.UUID, access: Analyst, db: DbDep) -> PreflightOut:
+def preflight(
+    account_id: uuid.UUID, access: Analyst, db: DbDep, settings: SettingsDep
+) -> PreflightOut:
     """Resolve and show the identity CloudScope would act as. Changes nothing in the cloud."""
     account = _load(db, access.workspace.id, account_id)
-    return PreflightOut.model_validate(svc.preflight(db, actor=access.user, account=account))
+    check = svc.preflight(
+        db,
+        actor=access.user,
+        account=account,
+        secret_key=settings.secret_key.get_secret_value(),
+        aws_enabled=settings.aws_mode_enabled,
+    )
+    return PreflightOut.model_validate(check)
 
 
 @router.post(

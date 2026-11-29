@@ -15,11 +15,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DbSession
 
 from app import audit
+from app.collector.base import CallFailedError, CloudApi
 from app.collector.collect import COLLECTOR_VERSION, collect, coverage
 from app.collector.fixture.api import FixtureCloudApi
 from app.collector.fixture.bundle import BundleError
 from app.collector.operations import OPERATIONS
-from app.domain.inventory.normalise import counts, key_hasher, normalise, secret_hits
+from app.domain.inventory.normalise import Item, counts, key_hasher, normalise, secret_hits
+from app.domain.inventory.secrets import redact_secrets
 from app.models import (
     ActorType,
     AnalysisRun,
@@ -145,7 +147,7 @@ def _finish(db: DbSession, run: AnalysisRun, status: str, reason: str | None = N
     db.commit()
 
 
-def process(db: DbSession, run: AnalysisRun, *, secret_key: str) -> None:
+def process(db: DbSession, run: AnalysisRun, *, secret_key: str, aws_enabled: bool = False) -> None:
     """Collect, normalise and persist one claimed run. Never raises: every failure ends the
     run as `failed` with a short reason code."""
     started = datetime.now(UTC)
@@ -154,15 +156,23 @@ def process(db: DbSession, run: AnalysisRun, *, secret_key: str) -> None:
         if account is None:
             _finish(db, run, "failed", "account_missing")
             return
-        if account.mode != "fixture":
-            _finish(db, run, "failed", "aws_mode_unavailable")
-            return
+        api: CloudApi
+        if account.mode == "aws":
+            if not aws_enabled:
+                _finish(db, run, "failed", "aws_mode_disabled")
+                return
+            api = account_service.aws_api_for(account, secret_key, f"cloudscope-run-{run.number}")
+        else:
+            try:
+                api = FixtureCloudApi(account_service.bundle_for(db, account))
+            except (BundleError, KeyError):
+                _finish(db, run, "failed", "bundle_invalid")
+                return
         try:
-            api = FixtureCloudApi(account_service.bundle_for(db, account))
-        except (BundleError, KeyError):
-            _finish(db, run, "failed", "bundle_invalid")
+            identity = api.identity()
+        except CallFailedError as exc:
+            _finish(db, run, "failed", f"identity_unavailable:{exc.code}"[:120])
             return
-        identity = api.identity()
         if identity.account_id != run.scope.get("aws_account_id"):
             _finish(db, run, "failed", "identity_mismatch")
             return
@@ -174,10 +184,14 @@ def process(db: DbSession, run: AnalysisRun, *, secret_key: str) -> None:
         for call in collection.calls:
             if call.target is not None and OPERATIONS[call.operation].target == "access_key":
                 call.target = key_mac(call.target)
+        redactions = 0
         if secret_hits(items):
-            # Fixture mode: a secret-shaped value anywhere means the data is not acceptable.
-            _finish(db, run, "failed", "secret_shaped_value")
-            return
+            if account.mode == "fixture":
+                # Fixture mode: a secret-shaped value anywhere means the data is unacceptable.
+                _finish(db, run, "failed", "secret_shaped_value")
+                return
+            # AWS mode: cloud metadata is free text; redact in place and say so (PLAN §1.10).
+            items, redactions = _redact(items)
         if datetime.now(UTC) - started > RUN_DEADLINE:
             _finish(db, run, "failed", "deadline_exceeded")
             return
@@ -229,6 +243,8 @@ def process(db: DbSession, run: AnalysisRun, *, secret_key: str) -> None:
             for i in items
         )
         cov = coverage(collection)
+        if redactions:
+            cov["secret_redactions"] = redactions
         run.coverage = cov
         run.collector_version = COLLECTOR_VERSION
         _finish(db, run, "completed" if cov["complete"] else "partial")
@@ -238,6 +254,17 @@ def process(db: DbSession, run: AnalysisRun, *, secret_key: str) -> None:
         fresh = db.get(AnalysisRun, run.id)
         if fresh is not None:
             _finish(db, fresh, "failed", "internal_error")
+
+
+def _redact(items: list[Item]) -> tuple[list[Item], int]:
+    out, total = [], 0
+    for item in items:
+        name, n1 = redact_secrets(item.name)
+        arn, n2 = redact_secrets(item.arn)
+        attributes, n3 = redact_secrets(item.attributes)
+        total += n1 + n2 + n3
+        out.append(Item(item.kind, item.natural_key, arn, name, attributes))
+    return out, total
 
 
 def claim_next(db: DbSession) -> AnalysisRun | None:
@@ -258,11 +285,11 @@ def claim_next(db: DbSession) -> AnalysisRun | None:
     return run
 
 
-def process_next(db: DbSession, *, secret_key: str) -> uuid.UUID | None:
+def process_next(db: DbSession, *, secret_key: str, aws_enabled: bool = False) -> uuid.UUID | None:
     run = claim_next(db)
     if run is None:
         return None
-    process(db, run, secret_key=secret_key)
+    process(db, run, secret_key=secret_key, aws_enabled=aws_enabled)
     return run.id
 
 

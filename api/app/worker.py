@@ -19,6 +19,7 @@ class RunWorker:
     def __init__(self, database: Database, settings: Settings) -> None:
         self._database = database
         self._secret = settings.secret_key.get_secret_value()
+        self._aws_enabled = settings.aws_mode_enabled
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -34,7 +35,9 @@ class RunWorker:
         while not self._stop.is_set():
             try:
                 with self._database.session_factory() as db:
-                    processed = runs.process_next(db, secret_key=self._secret)
+                    processed = runs.process_next(
+                        db, secret_key=self._secret, aws_enabled=self._aws_enabled
+                    )
             except Exception:
                 log.exception("worker iteration failed")
                 processed = None

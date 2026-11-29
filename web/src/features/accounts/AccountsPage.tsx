@@ -4,7 +4,9 @@ import {
   api,
   ApiError,
   formatTimestamp,
+  type Capabilities,
   type CloudAccount,
+  type CloudAccountCreated,
   type FixtureBundle,
   type Preflight,
   type RemovalPreview,
@@ -83,6 +85,7 @@ function AccountsForWorkspace({ workspace }: { workspace: Workspace }) {
         )}
       </section>
       {canRun && <RegisterAccount base={base} onRegistered={reload} />}
+      {canRun && <RegisterAwsAccount base={base} onRegistered={reload} />}
     </>
   );
 }
@@ -111,7 +114,13 @@ function AccountCard({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-semibold">{account.label}</h3>
-            {account.mode === "fixture" && <SyntheticBadge />}
+            {account.mode === "fixture" ? (
+              <SyntheticBadge />
+            ) : (
+              <span className="inline-flex rounded-sm border border-border bg-surface-muted px-2 py-0.5 text-xs font-medium">
+                AWS · read-only role
+              </span>
+            )}
           </div>
           <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 text-sm">
             <dt className="text-muted">Account</dt>
@@ -234,6 +243,9 @@ function StartAnalysis({
                 label={check.status === "ok" ? "Identity confirmed" : `Preflight ${check.status}`}
               />{" "}
               {check.synthetic && <SyntheticBadge />}
+              {check.error_code && (
+                <span className="ml-2 font-mono text-xs">({check.error_code})</span>
+              )}
             </dd>
             <dt className="text-muted">Account ID</dt>
             <dd className="font-mono text-xs">{check.caller_account_id}</dd>
@@ -473,6 +485,150 @@ function RegisterAccount({
           className="mt-1 text-sm"
         />
       </div>
+    </section>
+  );
+}
+
+const AWS_REGIONS = [
+  "us-east-1",
+  "us-east-2",
+  "us-west-1",
+  "us-west-2",
+  "ca-central-1",
+  "eu-west-1",
+  "eu-west-2",
+  "eu-west-3",
+  "eu-central-1",
+  "eu-north-1",
+  "eu-south-1",
+  "ap-south-1",
+  "ap-southeast-1",
+  "ap-southeast-2",
+  "ap-northeast-1",
+  "ap-northeast-2",
+  "sa-east-1",
+] as const;
+
+/** AWS mode is the operator's decision: the form exists only when they enabled it. The
+ * ExternalId and trust policy are shown once, straight after registration. */
+function RegisterAwsAccount({
+  base,
+  onRegistered,
+}: {
+  base: `/api/${string}`;
+  onRegistered: () => void;
+}) {
+  const regionsId = useId();
+  const [capabilities] = useResource<Capabilities>("/api/capabilities");
+  const [label, setLabel] = useState("");
+  const [roleArn, setRoleArn] = useState("");
+  const [regions, setRegions] = useState<string[]>(["eu-west-1"]);
+  const [error, setError] = useState<string | null>(null);
+  const [created, setCreated] = useState<CloudAccountCreated | null>(null);
+
+  if (capabilities.kind !== "ok") return null;
+  if (capabilities.data.aws_mode !== "enabled") {
+    return (
+      <section aria-labelledby="aws-heading" className="mt-8">
+        <h2 id="aws-heading" className="text-lg font-semibold">
+          AWS accounts
+        </h2>
+        <p className="mt-1 text-sm text-muted">
+          AWS mode is disabled by the operator. CloudScope runs on synthetic fixtures only; see
+          docs/aws/aws-mode.md to enable read-only AWS analysis.
+        </p>
+      </section>
+    );
+  }
+
+  async function register(event: FormEvent) {
+    event.preventDefault();
+    setError(null);
+    try {
+      const account = await api.post<CloudAccountCreated>(`${base}/accounts`, {
+        label,
+        mode: "aws",
+        role_arn: roleArn,
+        regions,
+      });
+      setCreated(account);
+      setLabel("");
+      setRoleArn("");
+      onRegistered();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : "Could not register the account.");
+    }
+  }
+
+  return (
+    <section aria-labelledby="aws-heading" className="mt-8">
+      <h2 id="aws-heading" className="text-lg font-semibold">
+        Register an AWS account (read-only)
+      </h2>
+      <p className="mt-1 text-sm text-muted">
+        CloudScope assumes this role with a read-only session policy and an ExternalId. The account
+        must be on the operator&apos;s allowlist.
+      </p>
+      {error && (
+        <Alert tone="danger" className="mt-3">
+          {error}
+        </Alert>
+      )}
+      {created?.external_id && (
+        <section
+          aria-label="Trust policy for the new role"
+          className="mt-3 rounded-md border border-accent/40 bg-accent-soft p-3 text-sm"
+        >
+          <p className="font-medium">
+            ExternalId for {created.label}: shown once. Put it in the role&apos;s trust policy now.
+          </p>
+          <code className="mt-1 block font-mono text-xs break-all">{created.external_id}</code>
+          <pre className="mt-2 max-h-64 overflow-auto rounded-sm border border-border bg-surface p-2 font-mono text-xs">
+            {JSON.stringify(created.trust_policy, null, 2)}
+          </pre>
+          <Button variant="secondary" className="mt-2" onClick={() => setCreated(null)}>
+            I have copied it
+          </Button>
+        </section>
+      )}
+      <form
+        aria-label="Register AWS account"
+        onSubmit={(e) => void register(e)}
+        className="mt-3 flex flex-wrap items-end gap-3"
+      >
+        <TextField label="Label" required value={label} onChange={setLabel} maxLength={80} />
+        <TextField
+          label="Role ARN"
+          required
+          value={roleArn}
+          onChange={setRoleArn}
+          maxLength={600}
+          hint="arn:aws:iam::<account>:role/<name>"
+        />
+        <div>
+          <label htmlFor={regionsId} className="block text-sm font-medium">
+            Regions (up to 4)
+          </label>
+          <select
+            id={regionsId}
+            multiple
+            value={regions}
+            onChange={(e) =>
+              setRegions(Array.from(e.target.selectedOptions, (o) => o.value).slice(0, 4))
+            }
+            className="mt-1 h-24 rounded-sm border border-border bg-surface px-2 py-1 text-sm"
+          >
+            {AWS_REGIONS.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+        </div>
+        <Button type="submit" disabled={!label.trim() || !roleArn.trim() || regions.length === 0}>
+          Register AWS account
+        </Button>
+      </form>
     </section>
   );
 }
