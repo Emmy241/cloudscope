@@ -61,7 +61,7 @@
      {
       "Path": "/",
       "UserName": "ops-bob",
-      "UserId": "AIDAOPSBOBXXXXXXEXAM",
+      "UserId": "AIDAOPSBOBXXXEXAMPLE",
       "Arn": "arn:aws:iam::111122223333:user/ops-bob",
       "CreateDate": "2025-01-15T09:00:00Z",
       "UserPolicyList": [],
@@ -81,7 +81,7 @@
      {
       "Path": "/",
       "GroupName": "developers",
-      "GroupId": "AGPADEVELOPERSXXEXAM",
+      "GroupId": "AGPADEVELOPEREXAMPLE",
       "Arn": "arn:aws:iam::111122223333:group/developers",
       "CreateDate": "2025-01-15T09:00:00Z",
       "GroupPolicyList": [],
@@ -105,7 +105,7 @@
      {
       "Path": "/",
       "RoleName": "CloudScopeReadOnly",
-      "RoleId": "AROACLOUDSCOPEREEXAM",
+      "RoleId": "AROACLOUDSCOPEXAMPLE",
       "Arn": "arn:aws:iam::111122223333:role/CloudScopeReadOnly",
       "CreateDate": "2025-01-15T09:00:00Z",
       "AssumeRolePolicyDocument": {
@@ -142,7 +142,7 @@
      {
       "Path": "/",
       "RoleName": "app-deploy",
-      "RoleId": "AROAAPPDEPLOYXXXEXAM",
+      "RoleId": "AROAAPPDEPLOYEXAMPLE",
       "Arn": "arn:aws:iam::111122223333:role/app-deploy",
       "CreateDate": "2025-01-15T09:00:00Z",
       "AssumeRolePolicyDocument": {
@@ -183,7 +183,7 @@
     "Policies": [
      {
       "PolicyName": "AdministratorAccess",
-      "PolicyId": "ANPAADMINISTRATOEXAM",
+      "PolicyId": "ANPAADMINISTREXAMPLE",
       "Arn": "arn:aws:iam::aws:policy/AdministratorAccess",
       "Path": "/",
       "DefaultVersionId": "v1",
@@ -208,7 +208,7 @@
      },
      {
       "PolicyName": "ReadOnlyAccess",
-      "PolicyId": "ANPAREADONLYACCEEXAM",
+      "PolicyId": "ANPAREADONLYAEXAMPLE",
       "Arn": "arn:aws:iam::aws:policy/ReadOnlyAccess",
       "Path": "/",
       "DefaultVersionId": "v1",
@@ -239,7 +239,7 @@
      },
      {
       "PolicyName": "acme-app-deploy",
-      "PolicyId": "ANPAACMEAPPDEPLOEXAM",
+      "PolicyId": "ANPAACMEAPPDEEXAMPLE",
       "Arn": "arn:aws:iam::111122223333:policy/acme-app-deploy",
       "Path": "/",
       "DefaultVersionId": "v1",

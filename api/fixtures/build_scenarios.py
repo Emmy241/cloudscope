@@ -63,7 +63,7 @@ def user(
     return {
         "Path": "/",
         "UserName": name,
-        "UserId": "AIDA" + name.upper().replace("-", "")[:12].ljust(12, "X") + "EXAM",
+        "UserId": "AIDA" + name.upper().replace("-", "")[:9].ljust(9, "X") + "EXAMPLE",
         "Arn": arn("user", name),
         "CreateDate": "2025-01-15T09:00:00Z",
         "UserPolicyList": [
@@ -83,7 +83,7 @@ def group(
     return {
         "Path": "/",
         "GroupName": name,
-        "GroupId": "AGPA" + name.upper().replace("-", "")[:12].ljust(12, "X") + "EXAM",
+        "GroupId": "AGPA" + name.upper().replace("-", "")[:9].ljust(9, "X") + "EXAMPLE",
         "Arn": arn("group", name),
         "CreateDate": "2025-01-15T09:00:00Z",
         "GroupPolicyList": [
@@ -105,7 +105,7 @@ def role(
     return {
         "Path": "/",
         "RoleName": name,
-        "RoleId": "AROA" + name.upper().replace("-", "")[:12].ljust(12, "X") + "EXAM",
+        "RoleId": "AROA" + name.upper().replace("-", "")[:9].ljust(9, "X") + "EXAMPLE",
         "Arn": arn("role", name),
         "CreateDate": "2025-01-15T09:00:00Z",
         "AssumeRolePolicyDocument": trust_doc,
@@ -125,7 +125,7 @@ def managed(policy_arn: str, document: dict[str, Any], attachments: int) -> dict
     name = policy_arn.rsplit("/", 1)[1]
     return {
         "PolicyName": name,
-        "PolicyId": "ANPA" + name.upper().replace("-", "")[:12].ljust(12, "X") + "EXAM",
+        "PolicyId": "ANPA" + name.upper().replace("-", "")[:9].ljust(9, "X") + "EXAMPLE",
         "Arn": policy_arn,
         "Path": "/",
         "DefaultVersionId": "v1",
