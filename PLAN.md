@@ -256,7 +256,7 @@ Trust boundaries:
 
 ```
 cloudscope/
-├─ CLAUDE.md  SPEC.md  CLAUDE_CODE_PROMPT.md  PLAN.md  README.md
+├─ SPEC.md  PLAN.md  README.md
 ├─ docs/  shared docs + threat-model.md architecture.md adr/ wireframes.md operator-guide.md
 │         limitations.md case-study.md acceptance.md
 │         aws/ cloudscope-readonly-policy.json source-identity-policy.json trust-policy.example.json aws-mode.md
