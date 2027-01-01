@@ -1,5 +1,9 @@
 # Keeps pinned versions current: actions are pinned to SHAs and images to digests, so
 # Dependabot is how they get updated (each update still has to pass CI).
+#
+# Minor and patch updates arrive as one pull request per ecosystem. Runtime and language
+# upgrades (Python, Node, Postgres, TypeScript) are ignored here and done by hand, because
+# they need a planned migration and not just a green build.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -9,12 +13,27 @@ updates:
   - package-ecosystem: uv
     directory: /api
     schedule: { interval: weekly }
+    groups: { python-api: { patterns: ["*"], update-types: [minor, patch] } }
   - package-ecosystem: npm
     directory: /web
     schedule: { interval: weekly }
+    groups: { web: { patterns: ["*"], update-types: [minor, patch] } }
+    ignore:
+      - { dependency-name: typescript, update-types: ["version-update:semver-major"] }
+      # Keep the types on the same major version as the Node runtime.
+      - { dependency-name: "@types/node", update-types: ["version-update:semver-major"] }
   - package-ecosystem: docker
     directories: [/api, /web, /db]
     schedule: { interval: weekly }
+    groups: { images: { patterns: ["*"], update-types: [minor, patch] } }
+    ignore:
+      # Python's yearly releases (3.12 to 3.13) count as minor versions.
+      - { dependency-name: python, update-types: ["version-update:semver-major", "version-update:semver-minor"] }
+      - { dependency-name: node, update-types: ["version-update:semver-major"] }
+      - { dependency-name: postgres, update-types: ["version-update:semver-major"] }
   - package-ecosystem: docker-compose
     directory: /
     schedule: { interval: weekly }
+    groups: { compose-images: { patterns: ["*"], update-types: [minor, patch] } }
+    ignore:
+      - { dependency-name: postgres, update-types: ["version-update:semver-major"] }
