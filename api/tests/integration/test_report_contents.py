@@ -84,7 +84,7 @@ def test_markdown_report_has_every_section(acme: Acme) -> None:
     ):
         assert f"\n{heading}\n" in text
     assert "**SYNTHETIC DATA: not a real AWS account**" in text
-    assert "Collected at (UTC): 2026" in text
+    assert re.search(r"Collected at \(UTC\): \d{4}-\d{2}-\d{2}", text.replace("\\", ""))
     assert f"Rule pack: {RULE_PACK_VERSION.replace('.', chr(92) + '.')}" in text
     assert "No findings does not mean the account is secure" in text.replace("\\", "")
 
